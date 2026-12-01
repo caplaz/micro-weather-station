@@ -19,12 +19,14 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.14"
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          # Install from requirements file with binary preference
+          # Type-check against the newest Home Assistant the test harness
+          # supports, not the newest one that installs on Python 3.13, so API
+          # drift in a supported release shows up here instead of later.
           pip install --prefer-binary -r requirements-dev.txt
 
       - name: Check code formatting with Black
