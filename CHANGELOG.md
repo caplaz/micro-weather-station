@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Maintenance
+
+- **Config-flow schemas type-check on Home Assistant 2026.10**: Home Assistant
+  2026.10 moved data entry flow schemas from `voluptuous` to `probatio`. The
+  alias kept the flows working at runtime, but the types differ, and `mypy`
+  rejected every `vol.Schema` passed to `async_show_form` and
+  `add_suggested_values_to_schema` (10 errors) once it ran against 2026.10.
+  The config flow now imports its schema helpers through a small `schema.py`
+  that prefers `probatio` and falls back to `voluptuous`, so the integration
+  type-checks against 2025.1 through 2026.10.
+- **The lint job runs on the newest supported Home Assistant**: the code
+  quality job ran on Python 3.13, where only Home Assistant 2026.2.3 installs,
+  so the 2026.10 typing drift above was invisible to CI. It now runs on
+  Python 3.14 and type-checks against Home Assistant 2026.10.4, the newest
+  release the test harness supports.
+
 ## 4.6.0 (2026-12-01)
 
 ### Requirements

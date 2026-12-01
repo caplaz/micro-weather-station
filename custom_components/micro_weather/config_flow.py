@@ -10,7 +10,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
-import voluptuous as vol
 
 from .const import (
     CONF_ALTITUDE,
@@ -36,6 +35,7 @@ from .const import (
     DEFAULT_ZENITH_MAX_RADIATION,
     DOMAIN,
 )
+from .schema import UNDEFINED, Optional, Required, Schema
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -120,30 +120,30 @@ class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
                 )
 
         # Build schema for initial setup - all sensors available
-        data_schema = vol.Schema(
+        data_schema = Schema(
             {
-                vol.Required(CONF_OUTDOOR_TEMP_SENSOR): selector.EntitySelector(
+                Required(CONF_OUTDOOR_TEMP_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain="sensor", device_class="temperature"
                     )
                 ),
-                vol.Optional(CONF_DEWPOINT_SENSOR): selector.EntitySelector(
+                Optional(CONF_DEWPOINT_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain="sensor", device_class="temperature"
                     )
                 ),
-                vol.Optional(CONF_HUMIDITY_SENSOR): selector.EntitySelector(
+                Optional(CONF_HUMIDITY_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain="sensor", device_class="humidity"
                     )
                 ),
-                vol.Optional(CONF_PRESSURE_SENSOR): selector.EntitySelector(
+                Optional(CONF_PRESSURE_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain="sensor",
                         device_class=["pressure", "atmospheric_pressure"],
                     )
                 ),
-                vol.Optional(
+                Optional(
                     CONF_ALTITUDE, default=self._get_default_altitude()
                 ): selector.NumberSelector(
                     selector.NumberSelectorConfig(
@@ -153,56 +153,56 @@ class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
                         unit_of_measurement=self._get_altitude_unit(),
                     )
                 ),
-                vol.Optional(CONF_WIND_SPEED_SENSOR): selector.EntitySelector(
+                Optional(CONF_WIND_SPEED_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain="sensor", device_class="wind_speed"
                     )
                 ),
-                vol.Optional(CONF_WIND_DIRECTION_SENSOR): selector.EntitySelector(
+                Optional(CONF_WIND_DIRECTION_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="sensor")
                 ),
-                vol.Optional(CONF_WIND_GUST_SENSOR): selector.EntitySelector(
+                Optional(CONF_WIND_GUST_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain="sensor", device_class="wind_speed"
                     )
                 ),
-                vol.Optional(CONF_RAIN_RATE_SENSOR): selector.EntitySelector(
+                Optional(CONF_RAIN_RATE_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain="sensor",
                         device_class=["precipitation_intensity", "precipitation"],
                     )
                 ),
-                vol.Optional(CONF_RAIN_STATE_SENSOR): selector.EntitySelector(
+                Optional(CONF_RAIN_STATE_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="binary_sensor")
                 ),
-                vol.Optional(CONF_SOLAR_RADIATION_SENSOR): selector.EntitySelector(
+                Optional(CONF_SOLAR_RADIATION_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain="sensor", device_class="irradiance"
                     )
                 ),
-                vol.Optional(CONF_SOLAR_LUX_SENSOR): selector.EntitySelector(
+                Optional(CONF_SOLAR_LUX_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain="sensor", device_class="illuminance"
                     )
                 ),
-                vol.Optional(CONF_UV_INDEX_SENSOR): selector.EntitySelector(
+                Optional(CONF_UV_INDEX_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="sensor")
                 ),
-                vol.Optional(CONF_SUN_SENSOR): selector.EntitySelector(
+                Optional(CONF_SUN_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain=["sun", "sensor"])
                 ),
-                vol.Optional(CONF_LIGHTNING_COUNT_SENSOR): selector.EntitySelector(
+                Optional(CONF_LIGHTNING_COUNT_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="sensor")
                 ),
-                vol.Optional(CONF_LIGHTNING_DISTANCE_SENSOR): selector.EntitySelector(
+                Optional(CONF_LIGHTNING_DISTANCE_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain="sensor", device_class="distance"
                     )
                 ),
-                vol.Optional(CONF_LIGHTNING_TIME_SENSOR): selector.EntitySelector(
+                Optional(CONF_LIGHTNING_TIME_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig()
                 ),
-                vol.Optional(
+                Optional(
                     CONF_UPDATE_INTERVAL, default=DEFAULT_UPDATE_INTERVAL
                 ): selector.NumberSelector(
                     selector.NumberSelectorConfig(
@@ -353,7 +353,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         schema_dict: dict[Any, Any] = {}
 
         # Outdoor temp is required and should have a value
-        schema_dict[vol.Required(CONF_OUTDOOR_TEMP_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Required(CONF_OUTDOOR_TEMP_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(
                 selector.EntitySelectorConfig(
                     domain="sensor", device_class="temperature"
@@ -362,7 +362,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         )
 
         # Optional sensors - always allow clearing
-        schema_dict[vol.Optional(CONF_DEWPOINT_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Optional(CONF_DEWPOINT_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(
                 selector.EntitySelectorConfig(
                     domain="sensor", device_class="temperature"
@@ -370,13 +370,13 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             )
         )
 
-        schema_dict[vol.Optional(CONF_HUMIDITY_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Optional(CONF_HUMIDITY_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="sensor", device_class="humidity")
             )
         )
 
-        schema_dict[vol.Optional(CONF_PRESSURE_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Optional(CONF_PRESSURE_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(
                 selector.EntitySelectorConfig(
                     domain="sensor",
@@ -386,9 +386,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         )
 
         schema_dict[
-            vol.Optional(
+            Optional(
                 CONF_ALTITUDE,
-                default=vol.UNDEFINED,
+                default=UNDEFINED,
             )
         ] = selector.NumberSelector(
             selector.NumberSelectorConfig(
@@ -400,7 +400,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         )
 
         data_schema = self.add_suggested_values_to_schema(
-            vol.Schema(schema_dict), current_options
+            Schema(schema_dict), current_options
         )
 
         return self.async_show_form(
@@ -452,7 +452,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         # Build wind sensors schema
         schema_dict: dict[Any, Any] = {}
 
-        schema_dict[vol.Optional(CONF_WIND_SPEED_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Optional(CONF_WIND_SPEED_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(
                 selector.EntitySelectorConfig(
                     domain="sensor", device_class="wind_speed"
@@ -460,11 +460,11 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             )
         )
 
-        schema_dict[vol.Optional(CONF_WIND_DIRECTION_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Optional(CONF_WIND_DIRECTION_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
         )
 
-        schema_dict[vol.Optional(CONF_WIND_GUST_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Optional(CONF_WIND_GUST_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(
                 selector.EntitySelectorConfig(
                     domain="sensor", device_class="wind_speed"
@@ -473,7 +473,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         )
 
         data_schema = self.add_suggested_values_to_schema(
-            vol.Schema(schema_dict), current_options
+            Schema(schema_dict), current_options
         )
 
         return self.async_show_form(
@@ -523,7 +523,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         # Build rain sensors schema
         schema_dict: dict[Any, Any] = {}
 
-        schema_dict[vol.Optional(CONF_RAIN_RATE_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Optional(CONF_RAIN_RATE_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(
                 selector.EntitySelectorConfig(
                     domain="sensor",
@@ -532,14 +532,14 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             )
         )
 
-        schema_dict[vol.Optional(CONF_RAIN_STATE_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Optional(CONF_RAIN_STATE_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="binary_sensor")
             )
         )
 
         data_schema = self.add_suggested_values_to_schema(
-            vol.Schema(schema_dict), current_options
+            Schema(schema_dict), current_options
         )
 
         return self.async_show_form(
@@ -606,7 +606,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             data_schema=self._build_solar_schema(current_options),
         )
 
-    def _build_solar_schema(self, current_options: dict[str, Any]) -> vol.Schema:
+    def _build_solar_schema(self, current_options: dict[str, Any]) -> Schema:
         """Build the schema of the solar step."""
         # Check if solar radiation sensor is configured
         has_solar_radiation = bool(current_options.get(CONF_SOLAR_RADIATION_SENSOR))
@@ -614,10 +614,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         # Build solar sensors schema
         schema_dict: dict[Any, Any] = {}
 
-        schema_dict[
-            vol.Optional(CONF_SOLAR_RADIATION_SENSOR, default=vol.UNDEFINED)
-        ] = selector.EntitySelector(
-            selector.EntitySelectorConfig(domain="sensor", device_class="irradiance")
+        schema_dict[Optional(CONF_SOLAR_RADIATION_SENSOR, default=UNDEFINED)] = (
+            selector.EntitySelector(
+                selector.EntitySelectorConfig(
+                    domain="sensor", device_class="irradiance"
+                )
+            )
         )
 
         # Show Zenith Max Radiation if solar radiation sensor is configured
@@ -625,7 +627,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         # submit and return to see the zenith field
         if has_solar_radiation:
             schema_dict[
-                vol.Optional(
+                Optional(
                     CONF_ZENITH_MAX_RADIATION,
                     default=DEFAULT_ZENITH_MAX_RADIATION,
                 )
@@ -638,7 +640,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 )
             )
 
-        schema_dict[vol.Optional(CONF_SOLAR_LUX_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Optional(CONF_SOLAR_LUX_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(
                 selector.EntitySelectorConfig(
                     domain="sensor", device_class="illuminance"
@@ -646,19 +648,17 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             )
         )
 
-        schema_dict[vol.Optional(CONF_UV_INDEX_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Optional(CONF_UV_INDEX_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
         )
 
-        schema_dict[vol.Optional(CONF_SUN_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Optional(CONF_SUN_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=["sun", "sensor"])
             )
         )
 
-        return self.add_suggested_values_to_schema(
-            vol.Schema(schema_dict), current_options
-        )
+        return self.add_suggested_values_to_schema(Schema(schema_dict), current_options)
 
     async def async_step_lightning(
         self, user_input: dict[str, Any] | None = None
@@ -698,22 +698,22 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         # Build lightning sensors schema
         schema_dict: dict[Any, Any] = {}
 
-        schema_dict[
-            vol.Optional(CONF_LIGHTNING_COUNT_SENSOR, default=vol.UNDEFINED)
-        ] = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
-
-        schema_dict[
-            vol.Optional(CONF_LIGHTNING_DISTANCE_SENSOR, default=vol.UNDEFINED)
-        ] = selector.EntitySelector(
-            selector.EntitySelectorConfig(domain="sensor", device_class="distance")
+        schema_dict[Optional(CONF_LIGHTNING_COUNT_SENSOR, default=UNDEFINED)] = (
+            selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
         )
 
-        schema_dict[vol.Optional(CONF_LIGHTNING_TIME_SENSOR, default=vol.UNDEFINED)] = (
+        schema_dict[Optional(CONF_LIGHTNING_DISTANCE_SENSOR, default=UNDEFINED)] = (
+            selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor", device_class="distance")
+            )
+        )
+
+        schema_dict[Optional(CONF_LIGHTNING_TIME_SENSOR, default=UNDEFINED)] = (
             selector.EntitySelector(selector.EntitySelectorConfig())
         )
 
         data_schema = self.add_suggested_values_to_schema(
-            vol.Schema(schema_dict), current_options
+            Schema(schema_dict), current_options
         )
 
         return self.async_show_form(
@@ -792,9 +792,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         current_options = self._current_options()
 
         # Build final schema with update interval
-        data_schema = vol.Schema(
+        data_schema = Schema(
             {
-                vol.Required(
+                Required(
                     CONF_UPDATE_INTERVAL,
                     default=current_options.get(
                         CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
