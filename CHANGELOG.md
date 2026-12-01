@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 4.6.1 (2026-12-01)
 
 ### Maintenance
 
