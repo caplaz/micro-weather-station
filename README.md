@@ -37,7 +37,7 @@ This integration analyzes your real sensor data to provide weather conditions th
 - 🔧 **Dynamic Sensor Management**: Add or remove sensors anytime through the options flow
 - 🔄 **Real-time Analysis**: Updates based on actual sensor readings
 - 📱 **Easy Configuration**: Simple setup through Home Assistant UI with sensor selection
-- 🌍 **Multilingual Support**: Available in English, Italian, German, Spanish, and French
+- 🌍 **Multilingual Support**: Available in English, Italian, German, Spanish, French, and Russian
 - 🔄 **Multi-Unit Support**: Automatic detection and conversion between metric and imperial units
 
 ## Installation
