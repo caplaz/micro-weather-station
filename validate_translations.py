@@ -92,6 +92,7 @@ def show_language_coverage():
         "de": "German (Deutsch)",
         "es": "Spanish (Español)",
         "fr": "French (Français)",
+        "ru": "Russian (Русский)",
     }
 
     print("\n🌍 Supported Languages:")

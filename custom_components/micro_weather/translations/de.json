@@ -81,7 +81,10 @@
           "uv_index_sensor": "UV-Index-Sensor",
           "wind_direction_sensor": "Windrichtungs-Sensor",
           "wind_gust_sensor": "Windböen-Sensor",
-          "wind_speed_sensor": "Windgeschwindigkeits-Sensor"
+          "wind_speed_sensor": "Windgeschwindigkeits-Sensor",
+          "lightning_count_sensor": "Blitzzähler-Sensor",
+          "lightning_distance_sensor": "Blitzentfernung-Sensor",
+          "lightning_time_sensor": "Blitzzeitstempel-Sensor"
         },
         "data_description": {
           "altitude": "Stationshöhe über dem Meeresspiegel für Druckberechnungen.",
@@ -98,7 +101,10 @@
           "uv_index_sensor": "Optionaler Sensor für UV-Index-Messungen.",
           "wind_direction_sensor": "Optionaler Sensor für Windrichtungsdaten.",
           "wind_gust_sensor": "Optionaler Sensor für Windböenmessungen.",
-          "wind_speed_sensor": "Optionaler Sensor für Windgeschwindigkeitsmessungen."
+          "wind_speed_sensor": "Optionaler Sensor für Windgeschwindigkeitsmessungen.",
+          "lightning_count_sensor": "Optionaler Sensor für die Echtzeit-Blitzerkennung mit einem Hardware-Blitzdetektor (z. B. Ecowitt WH57). Liefert die Anzahl der erkannten Blitzeinschläge. Wenn konfiguriert, ersetzt er die heuristische Blitzerkennung anhand von Luftdruck- und Windmustern.",
+          "lightning_distance_sensor": "Optionaler Sensor, der die Entfernung zum zuletzt erkannten Blitzeinschlag liefert. Wird zusammen mit dem Blitzzähler-Sensor verwendet, um festzustellen, ob Blitze in der Nähe sind. Unterstützt sowohl km als auch mi.",
+          "lightning_time_sensor": "Optionaler Sensor, der den Zeitstempel des zuletzt erkannten Blitzeinschlags liefert. Stellt sicher, dass nur aktuelle Einschläge (innerhalb der letzten 30 Minuten) Gewitterbedingungen auslösen, damit veraltete Erkennungen nicht bestehen bleiben."
         },
         "description": "Verbinden Sie Ihre Wettersensoren, um eine intelligente Wetterentität zu erstellen.",
         "title": "Mikro-Wetterstation Einrichtung"
@@ -182,7 +188,10 @@
           "uv_index_sensor": "UV-Index-Sensor",
           "wind_direction_sensor": "Windrichtungs-Sensor",
           "wind_gust_sensor": "Windböen-Sensor",
-          "wind_speed_sensor": "Windgeschwindigkeits-Sensor"
+          "wind_speed_sensor": "Windgeschwindigkeits-Sensor",
+          "lightning_count_sensor": "Blitzzähler-Sensor",
+          "lightning_distance_sensor": "Blitzentfernung-Sensor",
+          "lightning_time_sensor": "Blitzzeitstempel-Sensor"
         },
         "data_description": {
           "altitude": "Höhe der Station über dem Meeresspiegel. Wird verwendet, um Druckmessungen auf Meeresspiegel-Äquivalent für genaue Wettererkennung anzupassen. Setzen Sie auf 0, wenn Ihr Drucksensor bereits Meeresspiegel-Druck (MSLP) oder Rohsensor-Messungen bereitstellt. Verbessert die Vorhersage-Genauigkeit, insbesondere für druckbasierte Wettervorhersagen. Verwendet standardmäßig Ihre Home Assistant Höhen-Einstellung, falls verfügbar, andernfalls 0.0 (verwendet Ihr Home Assistant Einheitensystem).",
@@ -199,7 +208,10 @@
           "uv_index_sensor": "Optionaler Sensor für klare Himmel-Bestätigung (hoher UV = definitiv sonnig). Bietet Sonnenintensitäts-Messung für Sicherheitsempfehlungen und verbesserte sonnige Wetter-Erkennungs-Genauigkeit.",
           "wind_direction_sensor": "Optionaler Sensor, der Windrichtungsdaten für detaillierte Wetterberichte bereitstellt. Wird im Sturm-Tracking und verbessert die Vorhersage-Genauigkeit mit richtungsbezogenen Winddaten.",
           "wind_gust_sensor": "Optionaler Sensor für schwere Wetter-Erkennung und Sturm-Intensitäts-Messung. Bietet Sicherheitswarnungen für gefährliche Windbedingungen und verbesserte Sturm-Klassifizierung.",
-          "wind_speed_sensor": "Optionaler Sensor für Windbedingungs-Erkennung. Sturm-Erkennung (>25 km/h + Regen = stürmisch), Windchill-Berechnungen und schwere Wetterwarnungen."
+          "wind_speed_sensor": "Optionaler Sensor für Windbedingungs-Erkennung. Sturm-Erkennung (>25 km/h + Regen = stürmisch), Windchill-Berechnungen und schwere Wetterwarnungen.",
+          "lightning_count_sensor": "Optionaler Sensor für die Echtzeit-Blitzerkennung mit einem Hardware-Blitzdetektor (z. B. Ecowitt WH57). Liefert die Anzahl der erkannten Blitzeinschläge. Wenn konfiguriert, ersetzt er die heuristische Blitzerkennung anhand von Luftdruck- und Windmustern.",
+          "lightning_distance_sensor": "Optionaler Sensor, der die Entfernung zum zuletzt erkannten Blitzeinschlag liefert. Wird zusammen mit dem Blitzzähler-Sensor verwendet, um festzustellen, ob Blitze in der Nähe sind. Unterstützt sowohl km als auch mi.",
+          "lightning_time_sensor": "Optionaler Sensor, der den Zeitstempel des zuletzt erkannten Blitzeinschlags liefert. Stellt sicher, dass nur aktuelle Einschläge (innerhalb der letzten 30 Minuten) Gewitterbedingungen auslösen, damit veraltete Erkennungen nicht bestehen bleiben."
         },
         "menu_options": {
           "atmospheric": "Atmosphärische Sensoren Konfigurieren",
