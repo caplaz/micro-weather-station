@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Translations
+
+- **Russian**: new `ru` locale, contributed by @AndreiCh74 (#63).
+- **Lightning sensor fields are now translated**: the three lightning sensor
+  fields added in 4.3.0 (strike count, distance, timestamp) had labels and help
+  text only in `strings.json`, so the setup and options screens showed raw
+  field keys for them in every language, English included. All six locales
+  now include them.
+- **`strings.json` matches `translations/en.json` again**: the sun-sensor help
+  text (which entities it accepts) and the two sun-sensor error messages added
+  in 4.6.0 were only in the translation files. `strings.json` now has them too.
+
 ## 4.6.1 (2026-12-01)
 
 ### Maintenance

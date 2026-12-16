@@ -81,7 +81,10 @@
           "uv_index_sensor": "Sensor de Índice UV",
           "wind_direction_sensor": "Sensor de Dirección del Viento",
           "wind_gust_sensor": "Sensor de Ráfagas de Viento",
-          "wind_speed_sensor": "Sensor de Velocidad del Viento"
+          "wind_speed_sensor": "Sensor de Velocidad del Viento",
+          "lightning_count_sensor": "Sensor de Conteo de Rayos",
+          "lightning_distance_sensor": "Sensor de Distancia de Rayos",
+          "lightning_time_sensor": "Sensor de Marca de Tiempo de Rayos"
         },
         "data_description": {
           "altitude": "Altitud de la estación sobre el nivel del mar para cálculos de presión.",
@@ -98,7 +101,10 @@
           "uv_index_sensor": "Sensor opcional para mediciones de índice UV.",
           "wind_direction_sensor": "Sensor opcional para datos de dirección del viento.",
           "wind_gust_sensor": "Sensor opcional para mediciones de ráfagas de viento.",
-          "wind_speed_sensor": "Sensor opcional para mediciones de velocidad del viento."
+          "wind_speed_sensor": "Sensor opcional para mediciones de velocidad del viento.",
+          "lightning_count_sensor": "Sensor opcional para la detección de rayos en tiempo real mediante un detector de rayos físico (p. ej., Ecowitt WH57). Proporciona el número de rayos detectados. Cuando está configurado, sustituye la detección heurística de rayos basada en patrones de presión y viento.",
+          "lightning_distance_sensor": "Sensor opcional que proporciona la distancia al último rayo detectado. Se usa junto con el sensor de conteo de rayos para determinar si hay rayos cercanos. Admite unidades en km y mi.",
+          "lightning_time_sensor": "Sensor opcional que proporciona la marca de tiempo del último rayo detectado. Garantiza que solo los rayos recientes (de los últimos 30 minutos) activen condiciones de tormenta eléctrica, evitando que persistan detecciones obsoletas."
         },
         "description": "Conecta tus sensores meteorológicos para crear una entidad meteorológica inteligente.",
         "title": "Configuración de Micro Estación Meteorológica"
@@ -169,7 +175,10 @@
           "uv_index_sensor": "Sensor de Índice UV",
           "wind_direction_sensor": "Sensor de Dirección del Viento",
           "wind_gust_sensor": "Sensor de Ráfagas de Viento",
-          "wind_speed_sensor": "Sensor de Velocidad del Viento"
+          "wind_speed_sensor": "Sensor de Velocidad del Viento",
+          "lightning_count_sensor": "Sensor de Conteo de Rayos",
+          "lightning_distance_sensor": "Sensor de Distancia de Rayos",
+          "lightning_time_sensor": "Sensor de Marca de Tiempo de Rayos"
         },
         "data_description": {
           "altitude": "Elevación de la estación sobre el nivel del mar. Utilizada para ajustar las lecturas de presión al equivalente del nivel del mar para detección meteorológica precisa. Establezca en 0 si su sensor de presión ya proporciona presión al nivel del mar (MSLP) o para lecturas de sensor crudas. Mejora precisión de pronósticos, especialmente para predicción meteorológica basada en presión. Utiliza por defecto la configuración de elevación de su Home Assistant si está disponible, de lo contrario 0.0 (utiliza el sistema de unidades de su Home Assistant).",
@@ -186,7 +195,10 @@
           "uv_index_sensor": "Sensor opcional para confirmación de cielo despejado (UV alto = definitivamente soleado). Proporciona medición de intensidad solar para recomendaciones de seguridad y precisión mejorada de detección de meteorología soleada.",
           "wind_direction_sensor": "Sensor opcional que proporciona datos de dirección del viento para reportes meteorológicos detallados. Utilizado en seguimiento de tormentas y mejora precisión de pronósticos con datos de viento direccional.",
           "wind_gust_sensor": "Sensor opcional para detección de meteorología severa y medición de intensidad de tormentas. Proporciona alertas de seguridad para condiciones de viento peligrosas y clasificación mejorada de tormentas.",
-          "wind_speed_sensor": "Sensor opcional para detección de condiciones de viento. Detección de tormentas (>25 km/h + lluvia = tormentoso), cálculos de sensación térmica por viento y alertas meteorológicas severas."
+          "wind_speed_sensor": "Sensor opcional para detección de condiciones de viento. Detección de tormentas (>25 km/h + lluvia = tormentoso), cálculos de sensación térmica por viento y alertas meteorológicas severas.",
+          "lightning_count_sensor": "Sensor opcional para la detección de rayos en tiempo real mediante un detector de rayos físico (p. ej., Ecowitt WH57). Proporciona el número de rayos detectados. Cuando está configurado, sustituye la detección heurística de rayos basada en patrones de presión y viento.",
+          "lightning_distance_sensor": "Sensor opcional que proporciona la distancia al último rayo detectado. Se usa junto con el sensor de conteo de rayos para determinar si hay rayos cercanos. Admite unidades en km y mi.",
+          "lightning_time_sensor": "Sensor opcional que proporciona la marca de tiempo del último rayo detectado. Garantiza que solo los rayos recientes (de los últimos 30 minutos) activen condiciones de tormenta eléctrica, evitando que persistan detecciones obsoletas."
         },
         "menu_options": {
           "atmospheric": "Configurar Sensores Atmosféricos",
