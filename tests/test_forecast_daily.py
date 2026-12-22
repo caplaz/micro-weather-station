@@ -1,7 +1,7 @@
 """Test the daily forecast generation functionality."""
 
 from datetime import datetime
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from homeassistant.components.weather import (
     ATTR_CONDITION_CLEAR_NIGHT,
@@ -1453,3 +1453,162 @@ class TestDailyForecastConditionLifecycle:
         )
         # confidence = 0.35 < 0.4 → SUNNY clamped to partlycloudy
         assert result in (ATTR_CONDITION_PARTLYCLOUDY, ATTR_CONDITION_CLOUDY)
+
+
+class TestDailyHighDiurnalPeakHorizon:
+    """Regression tests for post-restart / late-afternoon daily high projection."""
+
+    @staticmethod
+    def _base_met_state(temp_trends):
+        return {
+            "pressure_analysis": {
+                "pressure_system": "normal",
+                "current_trend": 0.0,
+                "long_term_trend": 0.0,
+                "storm_probability": 0.0,
+            },
+            "atmospheric_stability": 0.7,
+            "current_conditions": {KEY_HUMIDITY: 36.0},
+            "moisture_analysis": {"trend_direction": "stable"},
+            "temp_trends": temp_trends,
+        }
+
+    def test_late_afternoon_post_restart_does_not_project_warming(
+        self, daily_forecast_generator
+    ):
+        """A steep partial-day slope at 16:39 must not project +25°F warming."""
+        current_temp = 63.7
+        met_state = self._base_met_state(
+            {
+                "current": 63.7,
+                "average": 48.0,
+                "trend": 4.27,
+                "min": 31.3,
+                "max": 63.7,
+                "volatility": 10.0,
+                "span_hours": 7.5,
+            }
+        )
+        historical_patterns = {
+            KEY_TEMPERATURE: {
+                "volatility": 10.0,
+                "trend_strength": 4.27,
+                "seasonal_factor": 0.5,
+            },
+        }
+        system_evolution = {"confidence_levels": [0.9, 0.7, 0.5, 0.4, 0.3]}
+
+        highs = [
+            daily_forecast_generator.forecast_temperature(
+                day_idx,
+                current_temp,
+                met_state,
+                historical_patterns,
+                system_evolution,
+                current_hour=16.65,
+            )
+            for day_idx in range(5)
+        ]
+
+        assert highs[0] == pytest.approx(63.7, abs=0.5)
+        assert all(
+            h <= 72.0 for h in highs
+        ), f"Multi-day highs ramped unreasonably high: {highs}"
+
+    def test_mid_morning_post_restart_steep_slope_is_rate_capped(
+        self, daily_forecast_generator
+    ):
+        """A +7°F/h post-restart ramp at 11:00 is bounded by horizon and rate cap."""
+        met_state = self._base_met_state(
+            {
+                "current": 48.0,
+                "average": 39.5,
+                "trend": 7.0,
+                "min": 31.0,
+                "max": 48.0,
+                "volatility": 6.0,
+                "span_hours": 2.5,
+            }
+        )
+
+        # Remaining horizon = 15.0 - 11.0 = 4.0h; rate capped at 2.0°F/h -> +8.0°F.
+        result = daily_forecast_generator._estimate_daily_high(
+            48.0,
+            7.0,
+            met_state,
+            current_hour=11.0,
+        )
+        assert result == pytest.approx(56.0, abs=0.01)
+
+    def test_projection_horizon_decays_toward_diurnal_peak(
+        self, daily_forecast_generator
+    ):
+        """Projected high decreases through the day and stops rising at 15:00."""
+        met_state = self._base_met_state({})
+
+        high_9am = daily_forecast_generator._estimate_daily_high(
+            60.0, 1.5, met_state, current_hour=9.0
+        )
+        high_12pm = daily_forecast_generator._estimate_daily_high(
+            60.0, 1.5, met_state, current_hour=12.0
+        )
+        high_2pm = daily_forecast_generator._estimate_daily_high(
+            60.0, 1.5, met_state, current_hour=14.0
+        )
+        high_3pm = daily_forecast_generator._estimate_daily_high(
+            60.0, 1.5, met_state, current_hour=15.0
+        )
+        high_5pm = daily_forecast_generator._estimate_daily_high(
+            60.0, 1.5, met_state, current_hour=17.0
+        )
+
+        assert high_9am > high_12pm > high_2pm > high_3pm
+        assert high_3pm == pytest.approx(60.0, abs=0.01)
+        assert high_5pm == pytest.approx(60.0, abs=0.01)
+
+    def test_generate_forecast_passes_current_hour(self, daily_forecast_generator):
+        """End-to-end generate_forecast() caps late-afternoon highs and lows."""
+        fake_now = datetime(2026, 12, 22, 16, 40, 0)
+        sensor_data = {
+            KEY_TEMPERATURE: 63.7,
+            KEY_HUMIDITY: 36.0,
+            "wind_speed": 6.1,
+        }
+        met_state = self._base_met_state(
+            {
+                "current": 63.7,
+                "average": 48.0,
+                "trend": 4.27,
+                "min": 31.3,
+                "max": 63.7,
+                "volatility": 10.0,
+                "span_hours": 7.5,
+            }
+        )
+        historical_patterns = {
+            KEY_TEMPERATURE: {
+                "volatility": 10.0,
+                "trend_strength": 4.27,
+                "seasonal_factor": 0.5,
+            },
+        }
+        system_evolution = {"confidence_levels": [0.9, 0.7, 0.5, 0.4, 0.3]}
+
+        with patch(
+            "custom_components.micro_weather.forecast.daily.dt_util.now",
+            return_value=fake_now,
+        ):
+            forecast = daily_forecast_generator.generate_forecast(
+                ATTR_CONDITION_CLOUDY,
+                sensor_data,
+                246.0,
+                met_state,
+                historical_patterns,
+                system_evolution,
+            )
+
+        assert len(forecast) == 5
+        assert forecast[0][KEY_TEMPERATURE] == pytest.approx(63.7, abs=0.5)
+        assert forecast[0]["templow"] < forecast[0][KEY_TEMPERATURE]
+        assert all(day[KEY_TEMPERATURE] <= 72.0 for day in forecast)
+        assert all(day["templow"] < 70.0 for day in forecast)

@@ -104,8 +104,11 @@ class DailyForecastGenerator:
             KEY_WIND_SPEED, ForecastConstants.DEFAULT_WIND_SPEED
         )
 
+        now = dt_util.now()
+        current_hour = now.hour + now.minute / 60.0
+
         for day_idx in range(5):
-            date = dt_util.now() + timedelta(days=day_idx)
+            date = now + timedelta(days=day_idx)
 
             # Advanced temperature forecasting using multi-factor analysis
             forecast_temp = self.forecast_temperature(
@@ -114,6 +117,7 @@ class DailyForecastGenerator:
                 meteorological_state,
                 historical_patterns,
                 system_evolution,
+                current_hour=current_hour,
             )
 
             # Advanced condition forecasting using all meteorological factors
@@ -193,6 +197,7 @@ class DailyForecastGenerator:
         meteorological_state: Dict[str, Any],
         historical_patterns: Dict[str, Any],
         system_evolution: Dict[str, Any],
+        current_hour: float | None = None,
     ) -> float:
         """Forecast temperature for a specific day using trend extrapolation.
 
@@ -207,6 +212,8 @@ class DailyForecastGenerator:
             meteorological_state: Meteorological state analysis
             historical_patterns: Historical patterns with trend data
             system_evolution: System evolution model
+            current_hour: Optional local hour of day (0.0-24.0) used to bound
+                remaining warming time until the diurnal peak.
 
         Returns:
             float: Forecasted temperature in °F
@@ -243,7 +250,10 @@ class DailyForecastGenerator:
         # ~103°F high from a 69°F reading and ramped every subsequent day
         # toward the warm clamp (issue #51).
         forecast_temp = self._estimate_daily_high(
-            current_temp, temp_trend_per_hour, meteorological_state
+            current_temp,
+            temp_trend_per_hour,
+            meteorological_state,
+            current_hour=current_hour,
         )
 
         # Pressure system influence (modifies the trend direction)
@@ -272,7 +282,10 @@ class DailyForecastGenerator:
         # value — clamping around it would drag the multi-day highs down).
         if day_idx > 0:
             high_anchor = self._estimate_daily_high(
-                current_temp, temp_trend_per_hour, meteorological_state
+                current_temp,
+                temp_trend_per_hour,
+                meteorological_state,
+                current_hour=current_hour,
             )
             max_change = 6.0 * day_idx  # ±6°F per day beyond day 0
             forecast_temp = max(
@@ -286,6 +299,14 @@ class DailyForecastGenerator:
     # valid predictor for the few hours until that peak, so cap the forward
     # projection horizon rather than extrapolating across the whole day.
     DIURNAL_PEAK_HORIZON_HOURS = 6.0
+    # Typical local mid-afternoon temperature peak (15:00). After this hour,
+    # do not project further upward warming from the current reading.
+    DIURNAL_PEAK_HOUR = 15.0
+    # Cap (°F/hr) on forward-projected warming slope so short post-restart
+    # morning ramps cannot extrapolate linearly into an impossible high.
+    MAX_PROJECTED_WARMING_RATE = 2.0
+    # Hard upper bound (°F) on upward projection above current_temp.
+    MAX_PROJECTED_RISE = 12.0
     # Fallback diurnal swing (°F) when no observed min/max is available.
     DEFAULT_DIURNAL_AMPLITUDE = 18.0
 
@@ -294,6 +315,7 @@ class DailyForecastGenerator:
         current_temp: float,
         temp_trend_per_hour: float,
         meteorological_state: Dict[str, Any],
+        current_hour: float | None = None,
     ) -> float:
         """Estimate the day's high temperature (°F) from the diurnal peak.
 
@@ -302,9 +324,12 @@ class DailyForecastGenerator:
           * the current temperature plus a bounded projection of the current
             warming slope toward the mid-afternoon peak.
 
-        The projection is capped both by a fixed horizon
-        (``DIURNAL_PEAK_HORIZON_HOURS``) and by the observed diurnal
-        amplitude, so a steep morning slope cannot produce a physically
+        The projection is capped by the fixed horizon
+        (``DIURNAL_PEAK_HORIZON_HOURS``), the remaining hours until
+        ``DIURNAL_PEAK_HOUR`` (when ``current_hour`` is provided), the
+        warming-rate cap (``MAX_PROJECTED_WARMING_RATE``), the observed
+        diurnal amplitude, and ``MAX_PROJECTED_RISE`` so a steep morning
+        slope or partial post-restart history cannot produce a physically
         impossible high (issue #51).
         """
         temp_trends = meteorological_state.get("temp_trends", {})
@@ -321,12 +346,29 @@ class DailyForecastGenerator:
         else:
             diurnal_amplitude = self.DEFAULT_DIURNAL_AMPLITUDE
 
+        if current_hour is not None:
+            horizon_hours = max(
+                0.0,
+                min(
+                    self.DIURNAL_PEAK_HORIZON_HOURS,
+                    self.DIURNAL_PEAK_HOUR - current_hour,
+                ),
+            )
+        else:
+            horizon_hours = self.DIURNAL_PEAK_HORIZON_HOURS
+
         # Bounded upward projection of the current slope toward the peak.
         projected_rise = 0.0
-        if isinstance(temp_trend_per_hour, (int, float)) and temp_trend_per_hour > 0:
+        if (
+            isinstance(temp_trend_per_hour, (int, float))
+            and temp_trend_per_hour > 0
+            and horizon_hours > 0
+        ):
+            effective_rate = min(temp_trend_per_hour, self.MAX_PROJECTED_WARMING_RATE)
             projected_rise = min(
-                temp_trend_per_hour * self.DIURNAL_PEAK_HORIZON_HOURS,
+                effective_rate * horizon_hours,
                 diurnal_amplitude,
+                self.MAX_PROJECTED_RISE,
             )
 
         candidates = [current_temp + projected_rise]
