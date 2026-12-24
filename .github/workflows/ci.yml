@@ -164,16 +164,19 @@ jobs:
           pip install --prefer-binary -r requirements-dev.txt
           # Pin the pair last: requirements-dev.txt asks for the newest release
           # of both, which would silently move this leg off its matrix version.
+          # habluetooth 10 removed recover_adapter, which the test harness up to
+          # 0.13.375 patches in every test. Drop the cap once the harness supports it.
           pip install --prefer-binary \
             "homeassistant==${{ matrix.home-assistant-version }}" \
-            "pytest-homeassistant-custom-component==${{ matrix.phcc-version }}"
+            "pytest-homeassistant-custom-component==${{ matrix.phcc-version }}" \
+            "habluetooth<10"
           python -c "from homeassistant.const import __version__; print('Home Assistant', __version__)"
 
       - name: Run tests
         run: |
           export PYTHONPATH="${PYTHONPATH}:${PWD}"
-          # Run weather detector and validation tests (config flow tests require complex HA setup)
-          python -m pytest tests/test_weather_detector.py tests/test_validation.py -v --tb=short
+          # Config flow tests are left out: they require a complex HA setup
+          python -m pytest tests/ --ignore=tests/test_config_flow.py -v --tb=short
         env:
           PYTHONPATH: ${{ github.workspace }}
         if: always()

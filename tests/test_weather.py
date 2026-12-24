@@ -211,6 +211,26 @@ class TestMicroWeatherEntity:
         coordinator.data = {KEY_TEMPERATURE: 20}
         assert weather_entity.available is True
 
+    async def test_coordinator_update_pushes_forecasts(
+        self, weather_entity, coordinator, config_entry
+    ):
+        """Subscribed dashboards receive new forecasts after every update."""
+        coordinator.data = {KEY_TEMPERATURE: 20.0}
+        weather_entity.hass = MagicMock()
+        listener = MagicMock()
+        weather_entity._forecast_listeners["daily"].append(listener)
+
+        with (
+            patch.object(weather_entity, "async_write_ha_state"),
+            patch.object(weather_entity, "async_forecast_daily", return_value=[]),
+        ):
+            weather_entity._handle_coordinator_update()
+            # The push runs as a task tied to the config entry
+            push = config_entry.async_create_task.call_args.args[1]
+            await push
+
+        listener.assert_called_once_with([])
+
     async def test_async_added_to_hass_no_data(self, weather_entity, coordinator):
         """Test async_added_to_hass triggers refresh when no data."""
         coordinator.data = None

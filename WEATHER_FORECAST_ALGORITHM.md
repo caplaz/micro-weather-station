@@ -62,26 +62,25 @@ meteorological_state = {
 
 #### Temperature Forecasting
 
-**Algorithm**: `_forecast_temperature_comprehensive()`
+**Algorithm**: `DailyForecastGenerator.forecast_temperature()` (high) and `_forecast_daily_low()` (low)
 
 ```python
-forecast_temp = current_temp
-forecast_temp += seasonal_adjustment(day_idx)
-forecast_temp += pressure_influence(meteorological_state, day_idx)
-forecast_temp += pattern_influence(historical_patterns, day_idx)
-forecast_temp += evolution_influence(system_evolution, day_idx)
-forecast_temp = apply_stability_dampening(forecast_temp, stability)
-forecast_temp = apply_uncertainty_dampening(forecast_temp, day_idx)
+# High
+high = max(observed_24h_max, current_temp + bounded_rise_until_15_00)
+high += pressure_influence(meteorological_state, day_idx)
+high += seasonal_adjustment(day_idx)
+high = clamp(high, anchor ± 6°F × day_idx)      # days 1-4
+
+# Low
+low = min(observed_24h_min, current_temp)
+if history_span < 18 h:                         # no full night seen yet
+    low = min(low, high - typical_range(condition))
+low = min(low, high - MIN_TEMP_RANGE)
 ```
 
-**Factors Considered**:
-
-- **Seasonal Astronomical Patterns**: Day-of-year temperature variations
-- **Pressure System Influence**: High/low pressure temperature effects with trend analysis
-- **Historical Pattern Recognition**: Learned patterns from past weather data
-- **Weather System Evolution**: Dynamic system changes over forecast period
-- **Atmospheric Stability Dampening**: Stable systems show less temperature variation
-- **Distance-based Uncertainty**: Forecast accuracy decreases with time horizon
+- **Highs and lows are both anchored on what the station measured** in the last 24 hours. The typical range for a condition is only used for the low after a restart, before a full night has been observed.
+- **No artificial day-to-day variation is added.** In steady weather the five days look alike, because a single station has no information that would tell them apart.
+- **Expected accuracy**: in a 2025 backtest at four US airports, lows and highs from tomorrow onward were about as accurate as repeating the last 24 hours. One station cannot see weather systems that have not arrived yet.
 
 #### Condition Forecasting — Lifecycle Phase Engine
 
@@ -105,13 +104,17 @@ Positive acceleration means the rate of pressure change is speeding up; negative
 
 | Field | Description |
 |-------|-------------|
-| `name` | Phase label (`stable`, `pre_frontal`, `frontal`, `post_frontal`, `clearing`, `stabilizing`) |
+| `name` | Phase label (`current`, `stable`, `pre_frontal`, `frontal`, `post_frontal`, `clearing`, `stabilizing`) |
 | `start_hour` | Hours from now when the phase begins |
 | `end_hour` | Hours from now when the phase ends |
 | `condition` | HA weather condition string for this phase |
 | `confidence` | Model confidence 0–1 for this phase |
 
-Three scenario branches:
+Conditions that last hours rather than days are handled first:
+
+- **Transient** (rain, snow, fog, lightning or wind now): a *current* phase holds the condition for 3 h, and the outlook below takes over from there. With a steady barometer the outlook after rain or snow is `cloudy` until 24 h, then `partlycloudy`; after fog, lightning or wind it is `partlycloudy`.
+
+Otherwise, three scenario branches:
 
 - **Stable** (`|trend| < STABLE_THRESHOLD`, 1.0 hPa/3h — WMO "steady barometer"): single phase covering 0–120 h, condition = current condition, confidence = 0.85. All trend values in the lifecycle engine are **hPa/3h** as produced by `analyze_pressure_trends()` (see #46).
 
@@ -143,6 +146,8 @@ phase = find_lifecycle_phase(lifecycle, slot_hour)
 ```
 
 `find_lifecycle_phase` returns the phase where `start_hour ≤ slot_hour < end_hour`; if the slot is beyond the last phase, it returns the last phase.
+
+For day 0, rain or snow falling now is kept in the row even when the midpoint phase is dry, because the row describes the whole day.
 
 ##### 4. Confidence Clamping
 
@@ -189,6 +194,13 @@ pattern_influence = historical_pattern_contribution()
 precipitation = base_precipitation * storm_enhancement * moisture_factor * stability_factor
 precipitation += pattern_influence
 precipitation *= distance_dampening_factor(day_idx)
+```
+
+**Hourly amounts** start from the measured rain rate and fade to the typical rate for the forecast condition with a 2-hour time constant. Hours forecast as dry always get 0:
+
+```python
+weight = exp(-hour_idx / 2)
+precipitation = condition_rate + (measured_rate - condition_rate) * weight
 ```
 
 **Advanced Precipitation Components**:

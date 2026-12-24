@@ -715,3 +715,75 @@ class TestWeatherConditionAnalyzer:
         result = analyzers["core"].determine_condition(sensor_data, 0.0)
         # Lightning sensor should take priority, returning lightning-rainy
         assert result == ATTR_CONDITION_LIGHTNING_RAINY
+
+
+class TestNightSky:
+    """Night conditions carry the late-afternoon sky forward."""
+
+    @pytest.fixture
+    def core(self):
+        trends = TrendsAnalyzer({})
+        return WeatherConditionAnalyzer(
+            AtmosphericAnalyzer({}, trends), SolarAnalyzer({}), trends
+        )
+
+    @staticmethod
+    def _night(core, **overrides):
+        return core.determine_condition(
+            {
+                "outdoor_temp": 60.0,
+                "humidity": 80.0,
+                "pressure": 30.0,
+                "wind_speed": 2.0,
+                "solar_radiation": 0.0,
+                "solar_elevation": -20.0,
+                **overrides,
+            },
+            0.0,
+        )
+
+    @pytest.mark.parametrize(
+        ("cloud_cover", "expected"),
+        [
+            (5.0, ATTR_CONDITION_CLEAR_NIGHT),
+            (20.0, ATTR_CONDITION_PARTLYCLOUDY),
+            (70.0, ATTR_CONDITION_CLOUDY),
+        ],
+    )
+    def test_evening_sky_persists(self, core, freezer, cloud_cover, expected):
+        freezer.move_to("2026-06-01 18:00:00")
+        core._remember_daytime_cloud(15.0, cloud_cover)
+        freezer.move_to("2026-06-01 23:00:00")
+        assert self._night(core) == expected
+
+    def test_wet_afternoon_gives_cloudy_night(self, core, freezer):
+        freezer.move_to("2026-06-01 10:00:00")
+        core._remember_daytime_cloud(45.0, 0.0)
+        freezer.move_to("2026-06-01 17:00:00")
+        self._night(core, rain_rate=0.1, solar_radiation=40.0, solar_elevation=20.0)
+        freezer.move_to("2026-06-01 23:00:00")
+        assert self._night(core) == ATTR_CONDITION_CLOUDY
+
+    def test_low_sun_and_old_samples_are_ignored(self, core, freezer):
+        freezer.move_to("2026-06-01 12:00:00")
+        core._remember_daytime_cloud(5.0, 90.0)
+        core._remember_daytime_cloud(None, 90.0)
+        assert core._evening_cloud_cover() is None
+        core._remember_daytime_cloud(60.0, 90.0)
+        freezer.move_to("2026-06-02 12:00:00")
+        assert core._evening_cloud_cover() is None
+
+    @pytest.mark.parametrize(
+        ("humidity", "pressure", "expected"),
+        [
+            (40.0, 30.0, ATTR_CONDITION_CLEAR_NIGHT),  # normal pressure
+            (70.0, 29.5, ATTR_CONDITION_PARTLYCLOUDY),
+            (85.0, 30.0, ATTR_CONDITION_PARTLYCLOUDY),
+            (50.0, 29.5, ATTR_CONDITION_CLEAR_NIGHT),
+            (92.0, 30.0, ATTR_CONDITION_CLOUDY),
+        ],
+    )
+    def test_fallback_without_daytime_readings(
+        self, core, humidity, pressure, expected
+    ):
+        assert self._night(core, humidity=humidity, pressure=pressure) == expected

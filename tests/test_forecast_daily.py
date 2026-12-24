@@ -18,6 +18,7 @@ import pytest
 
 from custom_components.micro_weather.const import KEY_HUMIDITY, KEY_TEMPERATURE
 from custom_components.micro_weather.forecast.daily import DailyForecastGenerator
+from custom_components.micro_weather.forecast.evolution import EvolutionModeler
 from custom_components.micro_weather.weather_utils import is_forecast_hour_daytime
 
 
@@ -969,64 +970,12 @@ class TestDailyForecastGenerator:
                 abs(results[i] - expected_reduction) < 0.1
             ), f"Day {i} should be dampened to ~{expected_reduction}, got {results[i]}"
 
-    def test_temperature_forecast_has_daily_variation(self, daily_forecast_generator):
-        """Test that temperature forecasts vary day-to-day based on historical volatility.
-
-        When temperature trends are 0 and pressure is stable, forecasts should
-        still show natural day-to-day variation based on observed volatility
-        to avoid identical values for all 5 forecast days.
-        """
-        # Stable conditions with no trends but observed volatility
-        meteorological_state = {
-            "pressure_analysis": {
-                "pressure_system": "normal",
-                "storm_probability": 10.0,
-                "current_trend": 0.0,
-                "long_term_trend": 0.0,
-            },
-            "atmospheric_stability": 0.5,
-            "cloud_analysis": {"cloud_cover": 50.0},
-            "moisture_analysis": {"condensation_potential": 0.3},
-            "current_conditions": {KEY_HUMIDITY: 60.0},
-        }
-        # Volatility of 5.0 means we've observed ~5°F swings in temperature
-        historical_patterns = {KEY_TEMPERATURE: {"trend": 0.0, "volatility": 5.0}}
-        system_evolution = {"confidence_levels": [0.9, 0.8, 0.7, 0.6, 0.5]}
-        current_temp = 50.0
-
-        # Get temperatures for all 5 days
-        temps = []
-        for day_idx in range(5):
-            temp = daily_forecast_generator.forecast_temperature(
-                day_idx,
-                current_temp,
-                meteorological_state,
-                historical_patterns,
-                system_evolution,
-            )
-            temps.append(temp)
-
-        # Temperatures should NOT all be identical
-        unique_temps = set(round(t, 1) for t in temps)
-        assert (
-            len(unique_temps) > 1
-        ), f"Forecasts should vary day-to-day, but got identical values: {temps}"
-
-        # Verify reasonable spread based on volatility
-        temp_range = max(temps) - min(temps)
-        assert (
-            temp_range >= 2.0
-        ), f"With volatility=5.0, temp range should be at least 2°F, but was {temp_range}"
-
-    def test_temperature_variation_scales_with_volatility(
-        self, daily_forecast_generator
+    @pytest.mark.parametrize("volatility", [1.0, 8.0])
+    def test_steady_weather_has_no_invented_daily_swings(
+        self, daily_forecast_generator, volatility
     ):
-        """Test that temperature variation scales with historical volatility.
-
-        Higher volatility in historical data should produce larger day-to-day
-        variations in the forecast. Low volatility should produce smaller swings.
-        """
-        meteorological_state = {
+        """Past volatility must not add a made-up warm/cool pattern."""
+        state = {
             "pressure_analysis": {
                 "pressure_system": "normal",
                 "storm_probability": 10.0,
@@ -1034,45 +983,56 @@ class TestDailyForecastGenerator:
                 "long_term_trend": 0.0,
             },
             "atmospheric_stability": 0.5,
-            "cloud_analysis": {"cloud_cover": 50.0},
-            "moisture_analysis": {"condensation_potential": 0.3},
             "current_conditions": {KEY_HUMIDITY: 60.0},
         }
-        system_evolution = {"confidence_levels": [0.9, 0.8, 0.7, 0.6, 0.5]}
-        current_temp = 50.0
-
-        # Test with LOW volatility (stable weather history)
-        low_volatility_patterns = {KEY_TEMPERATURE: {"trend": 0.0, "volatility": 1.0}}
-        low_temps = []
-        for day_idx in range(5):
-            temp = daily_forecast_generator.forecast_temperature(
+        temps = [
+            daily_forecast_generator.forecast_temperature(
                 day_idx,
-                current_temp,
-                meteorological_state,
-                low_volatility_patterns,
-                system_evolution,
+                50.0,
+                state,
+                {KEY_TEMPERATURE: {"trend": 0.0, "volatility": volatility}},
+                {},
             )
-            low_temps.append(temp)
-        low_range = max(low_temps) - min(low_temps)
+            for day_idx in range(5)
+        ]
+        # Only the seasonal drift (at most 0.3°F per day) may remain.
+        assert max(temps) - min(temps) <= 1.2 + 1e-6
 
-        # Test with HIGH volatility (variable weather history)
-        high_volatility_patterns = {KEY_TEMPERATURE: {"trend": 0.0, "volatility": 8.0}}
-        high_temps = []
-        for day_idx in range(5):
-            temp = daily_forecast_generator.forecast_temperature(
-                day_idx,
-                current_temp,
-                meteorological_state,
-                high_volatility_patterns,
-                system_evolution,
-            )
-            high_temps.append(temp)
-        high_range = max(high_temps) - min(high_temps)
 
-        # Higher volatility should produce larger variation
-        assert (
-            high_range > low_range
-        ), f"High volatility range ({high_range}) should exceed low ({low_range})"
+class TestDailyLow:
+    """The daily low is anchored on the observed overnight minimum."""
+
+    @staticmethod
+    def _state(**temp_trends):
+        return {
+            "temp_trends": temp_trends,
+            "atmospheric_stability": 0.5,
+            "current_conditions": {KEY_HUMIDITY: 60.0},
+        }
+
+    @pytest.fixture
+    def generator(self):
+        return DailyForecastGenerator(Mock())
+
+    def _low(self, generator, high, current, **temp_trends):
+        return generator._forecast_daily_low(
+            high, current, ATTR_CONDITION_SUNNY, self._state(**temp_trends)
+        )
+
+    def test_uses_observed_minimum(self, generator):
+        assert self._low(generator, 84.0, 75.0, min=59.0, span_hours=24.0) == 59.0
+
+    def test_current_reading_below_minimum_wins(self, generator):
+        assert self._low(generator, 84.0, 57.0, min=59.0, span_hours=24.0) == 57.0
+
+    def test_short_history_does_not_use_afternoon_minimum_as_low(self, generator):
+        """After a midday restart the minimum so far is not the night's low."""
+        estimate = self._low(generator, 84.0, 82.0)
+        assert estimate < 80.0
+        assert self._low(generator, 84.0, 82.0, min=80.0, span_hours=2.0) == estimate
+
+    def test_low_stays_below_high(self, generator):
+        assert self._low(generator, 50.0, 60.0, min=55.0, span_hours=24.0) < 50.0
 
 
 class TestIssue35BugFixes:
@@ -1612,3 +1572,31 @@ class TestDailyHighDiurnalPeakHorizon:
         assert forecast[0]["templow"] < forecast[0][KEY_TEMPERATURE]
         assert all(day[KEY_TEMPERATURE] <= 72.0 for day in forecast)
         assert all(day["templow"] < 70.0 for day in forecast)
+
+
+class TestCurrentRainInDailyForecast:
+    """A shower now belongs to today's row only."""
+
+    @pytest.mark.parametrize("trend", [0.0, 1.5])
+    def test_rain_now_marks_today_but_not_the_week(self, trend):
+        generator = DailyForecastGenerator(Mock())
+        state = {
+            "pressure_analysis": {
+                "pressure_system": "normal",
+                "storm_probability": 0.0,
+                "current_trend": trend,
+            }
+        }
+        evolution = {
+            "lifecycle": EvolutionModeler().compute_lifecycle(
+                trend, 0.0, 0.0, ATTR_CONDITION_POURING
+            )
+        }
+        week = [
+            generator.forecast_condition(
+                day_idx, ATTR_CONDITION_POURING, state, {}, evolution
+            )
+            for day_idx in range(5)
+        ]
+        assert week[0] == ATTR_CONDITION_POURING
+        assert not {ATTR_CONDITION_POURING, ATTR_CONDITION_RAINY} & set(week[1:])

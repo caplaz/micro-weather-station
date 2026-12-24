@@ -6,6 +6,8 @@ voluptuous>=0.13.1
 pytest>=7.0.0
 pytest-asyncio>=0.21.0
 pytest-homeassistant-custom-component>=0.13.0
+# habluetooth 10 breaks the test harness above (up to 0.13.375)
+habluetooth<10
 pytest-cov>=4.0.0
 
 # Code quality

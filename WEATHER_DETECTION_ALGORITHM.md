@@ -83,7 +83,7 @@ The core analyzer implements a comprehensive 7-priority system with meteorologic
 4. **Daytime Cloud Cover** - Sunny, partly cloudy, or cloudy based on solar radiation analysis
 5. **Windy Conditions** - **Only applies on sunny days** (cloudy + wind = cloudy, not windy)
 6. **Twilight Conditions** - Dawn/dusk transitional periods
-7. **Nighttime Conditions** - Clear night, partly cloudy night, or cloudy night based on atmospheric analysis
+7. **Nighttime Conditions** - Clear night, partly cloudy night, or cloudy night, carried over from the late-afternoon sky
 
 **Key Principle:** Higher priority conditions override lower priority conditions. For example, rain overrides fog, fog overrides cloudy, and windy only applies when skies are clear (not when cloudy).
 
@@ -334,23 +334,24 @@ ELSE:
 **Nighttime Detection:** All solar sensors ≤ threshold values
 
 ```
-IF pressure_low AND humidity > 90 AND wind_speed < 3:
-    → "cloudy" (low pressure + very high humidity + calm = cloudy)
-ELIF pressure_very_high AND wind_speed < 1 AND humidity < 70:
-    → "clear-night" (perfect clear night)
-ELIF pressure_high AND not_gusty AND humidity < 80:
-    → "clear-night" (clear night)
-ELIF pressure_low AND humidity < 65:
-    → "clear-night" (low pressure, low humidity = clear)
-ELIF pressure_normal AND 1mph ≤ wind_speed < 8mph AND humidity < 85:
-    → "partly_cloudy" (partly cloudy night with moderate humidity)
-ELIF pressure_low AND humidity < 90:
-    → "partly_cloudy" (low pressure with moderate humidity)
+IF daytime cloud readings exist from the last 16 hours:
+    evening_cloud = mean cloud cover over the last 3 hours of usable daylight
+    IF evening_cloud ≤ 12%:   → "clear-night"
+    ELIF evening_cloud ≤ 25%: → "partly_cloudy"
+    ELSE:                     → "cloudy"
 ELIF humidity > 90:
-    → "cloudy" (very high humidity = likely cloudy/overcast night)
+    → "cloudy"
+ELIF humidity < 75 (or < 60 when pressure_low):
+    → "clear-night"
 ELSE:
-    → "partly_cloudy" (default night condition)
+    → "partly_cloudy"
 ```
+
+Station sensors cannot see the sky after dark, so the best available estimate is that the late-afternoon sky persists. Only readings with the sun at least 10° up are used, which requires a sun/elevation sensor, and rain counts as 100% cloud. The humidity and pressure rules are a rough fallback for stations without solar readings, or after a restart at night.
+
+The limits are lower than the daytime ones because this cloud cover is really lost sunlight, which understates broken cloud: 12% lost corresponds to about half the sky covered.
+
+**Expected accuracy:** in a 2025 backtest at four US airports this matched the observed night sky about 55% of the time, against about 20% for the previous pressure-based rules. Clouds that arrive after sunset cannot be detected.
 
 ## Hysteresis and Condition Stability
 
