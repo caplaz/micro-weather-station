@@ -38,7 +38,7 @@ IF strikes ≥ 1 AND distance ≤ 25 miles AND last strike ≤ 30 minutes ago:
     → "lightning" otherwise
 ```
 
-The time sensor is optional, but without it an old strike keeps counting. While these sensors report, thunderstorms are never guessed from wind and pressure.
+The time sensor is optional, but without it an old strike keeps counting. A time with a timezone is converted, and one without counts as system time. With these sensors configured, thunderstorms are never guessed from wind and pressure.
 
 ### 2. Precipitation
 
@@ -57,9 +57,12 @@ IF 0.005 ≤ rain_rate ≤ 0.01 in/h:
 ELSE (rate below 0.005 in/h):
     dew:       wind < 3 mph AND humidity ≥ 85%
     leftover:  sun ≥ 10° up AND solar radiation ≥ 60% of the clear-sky value
+               (without a radiation sensor: lux ≥ 60% of clear-sky value × 120)
+    unknown:   no humidity sensor, a rate sensor that measures nothing,
+               wind < 3 mph AND the sun is below 10° or unknown
 ```
 
-Real drizzle in calm, very humid air looks the same as dew and is not reported. A sensor that dries slowly after rain can keep showing rain at night or under cloud.
+Real drizzle in calm, very humid air looks the same as dew and is not reported. Without a humidity sensor dew cannot be recognised, so on a calm night a rate sensor that measures nothing is trusted over the wet sensor. If the wet sensor is your only rain sensor, it counts as rain. Without a wind sensor the air counts as calm. A sensor that dries slowly after rain can keep showing rain at night or under cloud.
 
 **Type:**
 
@@ -261,7 +264,7 @@ dewpoint = 237.7 × γ / (17.27 − γ)          (T in °C)
 
 The last 48 hours of temperature, humidity, pressure, wind, solar radiation and rain rate are kept in memory for trends and for the forecast.
 
-At startup and after a settings change they are reloaded from the Home Assistant recorder, one reading per update interval, and the afternoon's cloud cover is recalculated with the current settings. Sensors excluded from the recorder start empty. While Home Assistant was off, the last known value is assumed.
+At startup and after a settings change they are reloaded from the Home Assistant recorder, one reading per update interval, and the afternoon's cloud cover is recalculated with the current settings. Sensors excluded from the recorder start empty. Times when Home Assistant was off are left out.
 
 ## Which Sensors Matter
 

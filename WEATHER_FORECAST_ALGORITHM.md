@@ -182,7 +182,7 @@ Every row is stamped with local midnight. A service that stamps days with midnig
 
 **Hourly rows** start with the period in progress. If the station measures rain or snow now, that period shows the measured condition and at least the measured amount for one hour.
 
-**Fallback.** When the entity is missing, unavailable, too slow, or gives nothing usable, the local forecast is used. Daily and hourly are decided separately, and the attributes `daily_forecast_source` and `hourly_forecast_source` show the result.
+**Fallback.** When the entity is missing or unavailable, the local forecast is used at once. When it is available but too slow or gives nothing usable, its last good forecast is kept for up to 2 hours first. Daily and hourly are decided separately, and the attributes `daily_forecast_source` and `hourly_forecast_source` show the result.
 
 ## Missing Data
 

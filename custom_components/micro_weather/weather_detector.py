@@ -144,8 +144,9 @@ class WeatherDetector:
 
         # Initialize weather analysis and forecast modules with shared
         # sensor history
-        zenith_max_radiation = options.get(
-            CONF_ZENITH_MAX_RADIATION, DEFAULT_ZENITH_MAX_RADIATION
+        # A cleared field is saved as None
+        zenith_max_radiation = (
+            options.get(CONF_ZENITH_MAX_RADIATION) or DEFAULT_ZENITH_MAX_RADIATION
         )
         # Create trends analyzer first so it can be injected into other analyzers
         self.trends_analyzer = TrendsAnalyzer(self._sensor_history)
@@ -671,6 +672,10 @@ class WeatherDetector:
                   compatibility
         """
         analysis_data = sensor_data.copy()
+        analysis_data["has_lightning_sensor"] = bool(
+            self.sensors.get(KEY_LIGHTNING_COUNT)
+            and self.sensors.get(KEY_LIGHTNING_DISTANCE)
+        )
 
         # Convert temperature to Fahrenheit if it was in Celsius
         temp_unit = sensor_data.get(KEY_TEMPERATURE_UNIT)

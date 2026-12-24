@@ -55,6 +55,8 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 FETCH_TIMEOUT = 10  # seconds, for all forecast types together
+# How long the last good answer is used while the entity fails to give a new one
+MAX_HOLD = timedelta(hours=2)
 
 DAILY = "daily"
 HOURLY = "hourly"
@@ -88,6 +90,8 @@ class ExternalForecast:
     daily: list[Row] = field(default_factory=list)
     twice_daily: list[Row] = field(default_factory=list)
     hourly: list[Row] = field(default_factory=list)
+    # When every type was last read successfully
+    read_at: dict[str, datetime] = field(default_factory=dict)
 
 
 def own_weather_entities(hass: HomeAssistant) -> list[str]:
@@ -110,10 +114,14 @@ def is_available(state: State | None) -> bool:
 # --- Fetching ---------------------------------------------------------------
 
 
-async def async_fetch(hass: HomeAssistant, entity_id: str) -> ExternalForecast | None:
+async def async_fetch(
+    hass: HomeAssistant, entity_id: str, previous: ExternalForecast | None = None
+) -> ExternalForecast | None:
     """Read the forecasts of the external entity.
 
-    Never raises: any problem gives None, which means the local forecast.
+    Never raises: None means that the local forecast has to be used. While the
+    entity is available, a type that fails keeps its previous rows for a while,
+    so that one bad answer does not make the forecast jump.
     """
     state = hass.states.get(entity_id)
     if state is None or not is_available(state):
@@ -141,9 +149,40 @@ async def async_fetch(hass: HomeAssistant, entity_id: str) -> ExternalForecast |
         # Keep what did arrive
         _LOGGER.debug("%s did not answer in time", entity_id)
 
-    if not any(rows.values()):
+    return _hold_failed(
+        ExternalForecast(
+            entity_id,
+            daily=rows.get(DAILY, []),
+            twice_daily=rows.get(TWICE_DAILY, []),
+            hourly=rows.get(HOURLY, []),
+        ),
+        previous,
+    )
+
+
+def _hold_failed(
+    current: ExternalForecast, previous: ExternalForecast | None
+) -> ExternalForecast | None:
+    """Keep the recent rows of the types that gave nothing this time."""
+    now = dt_util.utcnow()
+    rows: dict[str, list[Row]] = {}
+    read_at: dict[str, datetime] = {}
+    for kind in (DAILY, TWICE_DAILY, HOURLY):
+        if found := getattr(current, kind):
+            rows[kind], read_at[kind] = found, now
+        elif previous and kind in previous.read_at:
+            if now - previous.read_at[kind] < MAX_HOLD:
+                rows[kind] = getattr(previous, kind)
+                read_at[kind] = previous.read_at[kind]
+    if not rows:
         return None
-    return ExternalForecast(entity_id, **rows)
+    return ExternalForecast(
+        current.entity_id,
+        daily=rows.get(DAILY, []),
+        twice_daily=rows.get(TWICE_DAILY, []),
+        hourly=rows.get(HOURLY, []),
+        read_at=read_at,
+    )
 
 
 async def _async_fetch_type(
