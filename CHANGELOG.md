@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 4.7.0 (2026-12-24)
 
 ### Forecast accuracy
 
