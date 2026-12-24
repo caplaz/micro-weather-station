@@ -47,6 +47,7 @@ tests/
 ├── conftest.py              # Shared fixtures
 ├── test_analysis_*.py       # Analyzers
 ├── test_forecast_*.py       # Forecast generators
+├── test_external_forecast.py # Forecast from another weather entity
 ├── test_history.py          # Reloading history from the recorder
 ├── test_weather*.py         # Weather entity, detector and unit conversions
 └── test_config_flow.py      # Setup and options screens

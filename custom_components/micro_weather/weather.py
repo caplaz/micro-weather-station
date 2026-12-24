@@ -20,8 +20,10 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_FORECAST_ENTITY,
     DOMAIN,
     KEY_APPARENT_TEMPERATURE,
     KEY_CLOUD_COVERAGE,
@@ -29,6 +31,7 @@ from .const import (
     KEY_DEWPOINT,
     KEY_FORECAST,
     KEY_HUMIDITY,
+    KEY_OUTDOOR_TEMP,
     KEY_PRECIPITATION,
     KEY_PRESSURE,
     KEY_SOLAR_LUX,
@@ -39,6 +42,13 @@ from .const import (
     KEY_WIND_DIRECTION,
     KEY_WIND_GUST,
     KEY_WIND_SPEED,
+)
+from .external_forecast import (
+    WET_CONDITIONS,
+    ExternalForecast,
+    build_daily,
+    build_hourly,
+    fill_daily,
 )
 from .forecast import (
     DailyForecastGenerator,
@@ -260,12 +270,17 @@ class MicroWeatherEntity(CoordinatorEntity, WeatherEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
-        """Return extra state attributes including dewpoint."""
+        """Return where the forecasts come from, if an entity is configured."""
         if not self.coordinator.data:
             return None
 
-        # Attributes are empty as all previously extra attributes are now native
-        return None
+        entity_id = self._config_entry.options.get(CONF_FORECAST_ENTITY)
+        if not isinstance(entity_id, str) or not entity_id:
+            return None
+        return {
+            "daily_forecast_source": entity_id if self._external_daily() else "local",
+            "hourly_forecast_source": entity_id if self._external_hourly() else "local",
+        }
 
     @staticmethod
     def _convert_sensor_data_to_imperial(sensor_data: Dict[str, Any]) -> None:
@@ -284,7 +299,55 @@ class MicroWeatherEntity(CoordinatorEntity, WeatherEntity):
         if sensor_data.get(KEY_WIND_SPEED) is not None:
             sensor_data[KEY_WIND_SPEED] = convert_to_mph(sensor_data[KEY_WIND_SPEED])
 
+    def _external_forecast(self) -> ExternalForecast | None:
+        """Return the forecast of the external entity, if there is one."""
+        external = getattr(self.coordinator, "external_forecast", None)
+        return external if isinstance(external, ExternalForecast) else None
+
+    def _measured_today(self) -> tuple[float, float] | None:
+        """Return the lowest and highest temperature (°C) since midnight."""
+        now = dt_util.now()
+        hours = (now - dt_util.start_of_local_day()).total_seconds() / 3600
+        trends = getattr(self.coordinator, "trends_analyzer", None)
+        day = trends and trends.get_historical_trends(KEY_OUTDOOR_TEMP, hours)
+        if not day:
+            return None
+        return (
+            round(convert_to_celsius(day["min"]) or 0.0, 1),
+            round(convert_to_celsius(day["max"]) or 0.0, 1),
+        )
+
+    def _external_daily(self) -> list[dict[str, Any]]:
+        """Return the external days from today onward, or an empty list."""
+        external = self._external_forecast()
+        if external is None:
+            return []
+        return build_daily(external, dt_util.now(), self._measured_today())
+
+    def _external_hourly(self) -> list[Forecast]:
+        """Return the external hours from now onward, or an empty list."""
+        external = self._external_forecast()
+        if external is None or not self.coordinator.data:
+            return []
+        condition = self.coordinator.data.get(KEY_CONDITION)
+        rain_now = None
+        if condition in WET_CONDITIONS:
+            rate = self.coordinator.data.get(KEY_PRECIPITATION) or 0.0
+            rain_now = (condition, float(rate))
+        return build_hourly(external, dt_util.now(), rain_now)
+
     async def async_forecast_daily(self) -> list[Forecast] | None:
+        """Return the external daily forecast, or else the local one."""
+        local = await self._async_local_daily()
+        if days := self._external_daily():
+            return fill_daily(days, local, dt_util.now().date())
+        return local
+
+    async def async_forecast_hourly(self) -> list[Forecast] | None:
+        """Return the external hourly forecast, or else the local one."""
+        return self._external_hourly() or await self._async_local_hourly()
+
+    async def _async_local_daily(self) -> list[Forecast] | None:
         """Return the daily forecast using comprehensive meteorological analysis."""
         # First try to use the detector-generated forecast if available.
         # An EMPTY list means detector-side generation failed — fall through
@@ -433,7 +496,7 @@ class MicroWeatherEntity(CoordinatorEntity, WeatherEntity):
             _LOGGER.warning("Comprehensive daily forecast failed: %s", e)
             return None
 
-    async def async_forecast_hourly(self) -> list[Forecast] | None:
+    async def _async_local_hourly(self) -> list[Forecast] | None:
         """Return hourly weather forecast using comprehensive meteorological analysis."""
         if not self.coordinator.data:
             return None

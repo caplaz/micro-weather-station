@@ -27,6 +27,7 @@ CONF_SUN_SENSOR = "sun_sensor"
 CONF_LIGHTNING_COUNT_SENSOR = "lightning_count_sensor"
 CONF_LIGHTNING_DISTANCE_SENSOR = "lightning_distance_sensor"
 CONF_LIGHTNING_TIME_SENSOR = "lightning_time_sensor"
+CONF_FORECAST_ENTITY = "forecast_entity"
 CONF_ALTITUDE = "altitude"
 CONF_ZENITH_MAX_RADIATION = "zenith_max_radiation"
 

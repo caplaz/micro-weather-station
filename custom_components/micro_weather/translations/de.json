@@ -4,7 +4,9 @@
       "missing_outdoor_temp": "❌ Außentemperatur-Sensor ist erforderlich. Bitte wählen Sie einen Temperatursensor aus.",
       "unknown": "❌ Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es erneut.",
       "sun_sensor_not_numeric": "❌ Der ausgewählte Sonnensensor muss die Sonnenhöhe in Grad als Zahl melden (zum Beispiel `sensor.sun_solar_elevation`).",
-      "sun_sensor_unavailable": "❌ Der ausgewählte Sonnensensor ist nicht verfügbar. Wählen Sie eine Entität, die die Sonnenhöhe in Grad meldet."
+      "sun_sensor_unavailable": "❌ Der ausgewählte Sonnensensor ist nicht verfügbar. Wählen Sie eine Entität, die die Sonnenhöhe in Grad meldet.",
+      "forecast_entity_own": "❌ Dies ist die Wetterentität der Station selbst. Wählen Sie eine Entität eines Wetterdienstes oder lassen Sie das Feld leer.",
+      "forecast_entity_unsupported": "❌ Die ausgewählte Wetterentität hat keine Vorhersage. Wählen Sie eine andere oder lassen Sie das Feld leer."
     },
     "step": {
       "atmospheric": {
@@ -77,6 +79,7 @@
           "solar_lux_sensor": "Solar Lux-Sensor",
           "solar_radiation_sensor": "Sonnenstrahlung-Sensor",
           "sun_sensor": "Sonnen-Sensor",
+          "forecast_entity": "Vorhersage-Entität (optional)",
           "update_interval": "Aktualisierungsintervall (Minuten)",
           "uv_index_sensor": "UV-Index-Sensor",
           "wind_direction_sensor": "Windrichtungs-Sensor",
@@ -97,6 +100,7 @@
           "solar_lux_sensor": "Optionaler Sensor für Lichtmessungen.",
           "solar_radiation_sensor": "Optionaler Sensor, die Hauptquelle für die Bewölkung. Der Messwert wird mit dem Wert eines klaren Himmels beim aktuellen Sonnenstand verglichen.",
           "sun_sensor": "Optionaler Sensor für den Sonnenstand, nötig für eine genaue Bewölkung und für klare Nächte. Verwenden Sie die integrierte Entität `sun.sun` oder eine `sensor.*`-Entität, die die Höhe in Grad meldet (zum Beispiel `sensor.sun_solar_elevation`). Ohne ihn wird der Sonnenstand nur aus der Sonnenstrahlung geschätzt.",
+          "forecast_entity": "Eine beliebige Wetterentität eines Wetterdienstes für die stündliche und tägliche Vorhersage. Lassen Sie das Feld leer, um nur Ihre eigenen Sensoren zu verwenden. Wählen Sie keine Entität, die die Vorhersage dieser Station kopiert.",
           "update_interval": "Wie oft die Wetterdaten aktualisiert werden (1-60 Minuten).",
           "uv_index_sensor": "Optionaler Sensor, der die Schätzung der Bewölkung unterstützt.",
           "wind_direction_sensor": "Optionaler Sensor für Windrichtungsdaten.",
@@ -130,7 +134,9 @@
       "missing_outdoor_temp": "❌ Außentemperatur-Sensor ist erforderlich. Bitte wählen Sie einen Temperatursensor aus.",
       "unknown": "❌ Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es erneut.",
       "sun_sensor_not_numeric": "❌ Der ausgewählte Sonnensensor muss die Sonnenhöhe in Grad als Zahl melden (zum Beispiel `sensor.sun_solar_elevation`).",
-      "sun_sensor_unavailable": "❌ Der ausgewählte Sonnensensor ist nicht verfügbar. Wählen Sie eine Entität, die die Sonnenhöhe in Grad meldet."
+      "sun_sensor_unavailable": "❌ Der ausgewählte Sonnensensor ist nicht verfügbar. Wählen Sie eine Entität, die die Sonnenhöhe in Grad meldet.",
+      "forecast_entity_own": "❌ Dies ist die Wetterentität der Station selbst. Wählen Sie eine Entität eines Wetterdienstes oder lassen Sie das Feld leer.",
+      "forecast_entity_unsupported": "❌ Die ausgewählte Wetterentität hat keine Vorhersage. Wählen Sie eine andere oder lassen Sie das Feld leer."
     },
     "step": {
       "atmospheric": {
@@ -149,6 +155,16 @@
           "pressure_sensor": "Optionaler Sensor, der Wettervorhersagen ermöglicht (5 Tage und stündlich). Erkennt Stürme durch schnelle Druckabfälle und bietet Trendanalysen für die Vorhersage von Wettermodellen."
         },
         "title": "Atmosphärische Sensoren"
+      },
+      "forecast": {
+        "title": "Externe Vorhersage",
+        "description": "Wählen Sie eine Wetterentität eines beliebigen Wetterdienstes für die Vorhersage. Ihre Sensoren bestimmen weiterhin das aktuelle Wetter, und ohne verfügbare Entität wird die Vorhersage der Station verwendet.",
+        "data": {
+          "forecast_entity": "Vorhersage-Entität (optional)"
+        },
+        "data_description": {
+          "forecast_entity": "Eine beliebige Wetterentität eines Wetterdienstes für die stündliche und tägliche Vorhersage. Lassen Sie das Feld leer, um nur Ihre eigenen Sensoren zu verwenden. Wählen Sie keine Entität, die die Vorhersage dieser Station kopiert."
+        }
       },
       "device_config": {
         "data": {
@@ -215,6 +231,7 @@
         },
         "menu_options": {
           "atmospheric": "Atmosphärische Sensoren Konfigurieren",
+          "forecast": "Externe Vorhersage Konfigurieren",
           "device_config": "Gerätekonfiguration",
           "lightning": "Blitz-Sensoren Konfigurieren",
           "rain": "Regen-Sensoren Konfigurieren",

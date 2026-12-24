@@ -205,6 +205,7 @@ Enhance weather detection by configuring additional sensors:
 | UV Index           | Clear sky detection                     | `sensor.uv_index_sensor`      |
 | Sun Sensor         | Cloud cover and clear nights            | `sun.sun`                     |
 | Lightning          | Strike count, distance and time         | `sensor.lightning_strikes`    |
+| Forecast Entity    | Forecast from a weather service         | `weather.my_weather_service`  |
 
 #### Configuration Tips
 
@@ -214,6 +215,7 @@ Enhance weather detection by configuring additional sensors:
 - **Units don't matter** - the integration handles conversion
 - **Station Altitude**: enter 0 if your pressure sensor reports relative (sea-level) pressure. The field uses feet on US customary systems and meters otherwise
 - **Zenith Max Radiation**: leave it near 1000 W/m²
+- **Forecast Entity**: any weather entity except this one. Blank uses only your sensors. See [External Forecast](README.md#external-forecast-optional)
 - **Keep these sensors in the recorder** so that their history survives a restart
 
 ### Step 4: Complete Setup

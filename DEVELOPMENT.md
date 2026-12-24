@@ -137,6 +137,7 @@ custom_components/micro_weather/
 ├── __init__.py                    # Setup and update coordinator
 ├── config_flow.py                 # Setup and options screens
 ├── const.py                       # Configuration and data keys
+├── external_forecast.py           # Optional forecast from another weather entity
 ├── history.py                     # Reloads past readings from the recorder
 ├── meteorological_constants.py    # Thresholds and tunable values
 ├── schema.py                      # Config flow schemas

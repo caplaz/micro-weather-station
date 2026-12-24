@@ -4,7 +4,9 @@
       "missing_outdoor_temp": "❌ Se requiere sensor de temperatura exterior. Por favor seleccione un sensor de temperatura.",
       "unknown": "❌ Ocurrió un error inesperado. Por favor intente nuevamente.",
       "sun_sensor_not_numeric": "❌ El sensor solar seleccionado debe informar la elevación solar en grados como número (por ejemplo `sensor.sun_solar_elevation`).",
-      "sun_sensor_unavailable": "❌ El sensor solar seleccionado no está disponible. Seleccione una entidad que informe la elevación solar en grados."
+      "sun_sensor_unavailable": "❌ El sensor solar seleccionado no está disponible. Seleccione una entidad que informe la elevación solar en grados.",
+      "forecast_entity_own": "❌ Esta es la entidad meteorológica de la propia estación. Seleccione una de un servicio meteorológico o deje el campo vacío.",
+      "forecast_entity_unsupported": "❌ La entidad meteorológica seleccionada no tiene pronóstico. Seleccione otra o deje el campo vacío."
     },
     "step": {
       "atmospheric": {
@@ -77,6 +79,7 @@
           "solar_lux_sensor": "Sensor Solar Lux",
           "solar_radiation_sensor": "Sensor de Radiación Solar",
           "sun_sensor": "Sensor Solar",
+          "forecast_entity": "Entidad de Pronóstico (opcional)",
           "update_interval": "Intervalo de Actualización (minutos)",
           "uv_index_sensor": "Sensor de Índice UV",
           "wind_direction_sensor": "Sensor de Dirección del Viento",
@@ -97,6 +100,7 @@
           "solar_lux_sensor": "Sensor opcional para mediciones de luz.",
           "solar_radiation_sensor": "Sensor opcional, la fuente principal para la nubosidad. La lectura se compara con la de un cielo despejado a la altura actual del sol.",
           "sun_sensor": "Sensor opcional para la altura del sol, necesario para una nubosidad precisa y para las noches despejadas. Use la entidad integrada `sun.sun` o una entidad `sensor.*` que indique la elevación en grados (por ejemplo `sensor.sun_solar_elevation`). Sin él, la altura solo se estima a partir de la radiación solar.",
+          "forecast_entity": "Cualquier entidad meteorológica de un servicio meteorológico, usada para el pronóstico por horas y por días. Déjelo vacío para usar solo sus propios sensores. No elija una entidad que copie el pronóstico de esta estación.",
           "update_interval": "Qué tan frecuente se actualizan los datos meteorológicos (1-60 minutos).",
           "uv_index_sensor": "Sensor opcional que ayuda a estimar la nubosidad.",
           "wind_direction_sensor": "Sensor opcional para datos de dirección del viento.",
@@ -130,7 +134,9 @@
       "missing_outdoor_temp": "❌ Se requiere sensor de temperatura exterior. Por favor seleccione un sensor de temperatura.",
       "unknown": "❌ Ocurrió un error inesperado. Por favor intente nuevamente.",
       "sun_sensor_not_numeric": "❌ El sensor solar seleccionado debe informar la elevación solar en grados como número (por ejemplo `sensor.sun_solar_elevation`).",
-      "sun_sensor_unavailable": "❌ El sensor solar seleccionado no está disponible. Seleccione una entidad que informe la elevación solar en grados."
+      "sun_sensor_unavailable": "❌ El sensor solar seleccionado no está disponible. Seleccione una entidad que informe la elevación solar en grados.",
+      "forecast_entity_own": "❌ Esta es la entidad meteorológica de la propia estación. Seleccione una de un servicio meteorológico o deje el campo vacío.",
+      "forecast_entity_unsupported": "❌ La entidad meteorológica seleccionada no tiene pronóstico. Seleccione otra o deje el campo vacío."
     },
     "step": {
       "atmospheric": {
@@ -149,6 +155,16 @@
           "pressure_sensor": "Sensor opcional que permite pronósticos meteorológicos (5 días y horarios). Detecta tormentas por caídas rápidas de presión y proporciona análisis de tendencias para predicción de modelos meteorológicos."
         },
         "title": "Sensores Atmosféricos"
+      },
+      "forecast": {
+        "title": "Pronóstico Externo",
+        "description": "Seleccione una entidad meteorológica de cualquier servicio para obtener el pronóstico. Sus sensores siguen decidiendo el tiempo actual, y si la entidad no está disponible se usa el pronóstico de la estación.",
+        "data": {
+          "forecast_entity": "Entidad de Pronóstico (opcional)"
+        },
+        "data_description": {
+          "forecast_entity": "Cualquier entidad meteorológica de un servicio meteorológico, usada para el pronóstico por horas y por días. Déjelo vacío para usar solo sus propios sensores. No elija una entidad que copie el pronóstico de esta estación."
+        }
       },
       "device_config": {
         "data": {
@@ -202,6 +218,7 @@
         },
         "menu_options": {
           "atmospheric": "Configurar Sensores Atmosféricos",
+          "forecast": "Configurar Pronóstico Externo",
           "device_config": "Configuración del Dispositivo",
           "lightning": "Configurar Sensores de Rayos",
           "rain": "Configurar Sensores de Lluvia",

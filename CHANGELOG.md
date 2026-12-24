@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### External forecast (optional)
+
+- **Pick any weather entity to supply the forecast** (#66): one station cannot
+  see tomorrow's cold front, a weather service can. Your sensors still decide
+  the current conditions and the rain falling now. Set it under **Configure →
+  Configure External Forecast**, or during setup. It is off by default, and the
+  forecast is then the same as before.
+- **Works with daily, day/night and hourly forecasts**: days are built from
+  what the entity offers. Missing lows, humidity and wind come from the
+  station's own forecast. A missing rain amount stays empty.
+- **Falls back to the local forecast** when the entity is unavailable or has no
+  forecast. The new attributes `daily_forecast_source` and
+  `hourly_forecast_source` show which one is in use.
+- The external values are shown as they are, not yet corrected for your
+  location.
+
 ## 4.7.0 (2026-12-24)
 
 ### Forecast accuracy
