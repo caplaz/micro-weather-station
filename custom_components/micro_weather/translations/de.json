@@ -17,8 +17,8 @@
         },
         "data_description": {
           "altitude": "Stationshöhe über dem Meeresspiegel für Druckberechnungen.",
-          "dewpoint_sensor": "Optionaler Sensor für direkte Taupunktmessung.",
-          "humidity_sensor": "Optionaler Sensor für Nebelerkennung und Komfortberechnungen.",
+          "dewpoint_sensor": "Optionaler Sensor für die direkte Taupunktmessung, wird für die Nebelerkennung verwendet. Ohne ihn wird der Taupunkt aus Temperatur und Luftfeuchtigkeit berechnet.",
+          "humidity_sensor": "Optionaler Sensor für die Nebelerkennung, die gefühlte Temperatur und die Feuchtevorhersage.",
           "outdoor_temp_sensor": "Erforderlicher Sensor für grundlegende Wettererkennung.",
           "pressure_sensor": "Optionaler Sensor für Wettervorhersage und Sturmerkennung."
         },
@@ -42,7 +42,7 @@
         },
         "data_description": {
           "rain_rate_sensor": "Optionaler Sensor für Niederschlagsintensität.",
-          "rain_state_sensor": "Optionaler Sensor für Regenerkennung."
+          "rain_state_sensor": "Optionaler Regensensor (nass oder trocken). Erkennt leichten Nieselregen, den der Regenratensensor nicht misst. Tau wird ignoriert."
         },
         "description": "Konfigurieren Sie Niederschlags-Erkennungssensoren.",
         "title": "Regen-Sensoren"
@@ -57,10 +57,10 @@
         },
         "data_description": {
           "solar_lux_sensor": "Optionaler Sensor für Lichtmessungen.",
-          "solar_radiation_sensor": "Optionaler Sensor für Sonnenstrahlungsmessungen.",
-          "sun_sensor": "Optionaler Sensor für Sonnenhöhendaten.",
-          "uv_index_sensor": "Optionaler Sensor für UV-Index-Messungen.",
-          "zenith_max_radiation": "Maximale Sonnenstrahlung im Zenit (direkt über der Sonne). Wird verwendet, um Sonnenstrahlungsmessungen für genaue Wolkenbedeckungsberechnungen zu normalisieren. Typische Werte: 400-1200 W/m² abhängig von Standort und atmosphärischen Bedingungen."
+          "solar_radiation_sensor": "Optionaler Sensor, die Hauptquelle für die Bewölkung. Der Messwert wird mit dem Wert eines klaren Himmels beim aktuellen Sonnenstand verglichen.",
+          "sun_sensor": "Optionaler Sensor für den Sonnenstand, nötig für eine genaue Bewölkung und für klare Nächte. Verwenden Sie die integrierte Entität `sun.sun` oder eine `sensor.*`-Entität, die die Höhe in Grad meldet (zum Beispiel `sensor.sun_solar_elevation`). Ohne ihn wird der Sonnenstand nur aus der Sonnenstrahlung geschätzt.",
+          "uv_index_sensor": "Optionaler Sensor, der die Schätzung der Bewölkung unterstützt.",
+          "zenith_max_radiation": "Der Wert, den Ihr Solarsensor bei klarem Himmel und senkrecht stehender Sonne messen würde. Lassen Sie ihn bei etwa 1000 W/m², außer das Protokoll empfiehlt an klaren Tagen eine Erhöhung. Ist er zu hoch, wird klarer Himmel als teilweise bewölkt angezeigt."
         },
         "description": "Konfigurieren Sie Sonnenstrahlung-, Licht-, UV- und Sonnenpositions-Sensoren.",
         "title": "Solar- und Sonnen-Sensoren"
@@ -88,20 +88,20 @@
         },
         "data_description": {
           "altitude": "Stationshöhe über dem Meeresspiegel für Druckberechnungen.",
-          "dewpoint_sensor": "Optionaler Sensor für direkte Taupunktmessung.",
-          "humidity_sensor": "Optionaler Sensor für Nebelerkennung und Komfortberechnungen.",
+          "dewpoint_sensor": "Optionaler Sensor für die direkte Taupunktmessung, wird für die Nebelerkennung verwendet. Ohne ihn wird der Taupunkt aus Temperatur und Luftfeuchtigkeit berechnet.",
+          "humidity_sensor": "Optionaler Sensor für die Nebelerkennung, die gefühlte Temperatur und die Feuchtevorhersage.",
           "outdoor_temp_sensor": "Erforderlicher Sensor für grundlegende Wettererkennung.",
           "pressure_sensor": "Optionaler Sensor für Wettervorhersage und Sturmerkennung.",
           "rain_rate_sensor": "Optionaler Sensor für Niederschlagsintensität.",
-          "rain_state_sensor": "Optionaler Sensor für Regenerkennung.",
+          "rain_state_sensor": "Optionaler Regensensor (nass oder trocken). Erkennt leichten Nieselregen, den der Regenratensensor nicht misst. Tau wird ignoriert.",
           "solar_lux_sensor": "Optionaler Sensor für Lichtmessungen.",
-          "solar_radiation_sensor": "Optionaler Sensor für Sonnenstrahlungsmessungen.",
-          "sun_sensor": "Optionaler Sensor für Sonnenhöhendaten.",
+          "solar_radiation_sensor": "Optionaler Sensor, die Hauptquelle für die Bewölkung. Der Messwert wird mit dem Wert eines klaren Himmels beim aktuellen Sonnenstand verglichen.",
+          "sun_sensor": "Optionaler Sensor für den Sonnenstand, nötig für eine genaue Bewölkung und für klare Nächte. Verwenden Sie die integrierte Entität `sun.sun` oder eine `sensor.*`-Entität, die die Höhe in Grad meldet (zum Beispiel `sensor.sun_solar_elevation`). Ohne ihn wird der Sonnenstand nur aus der Sonnenstrahlung geschätzt.",
           "update_interval": "Wie oft die Wetterdaten aktualisiert werden (1-60 Minuten).",
-          "uv_index_sensor": "Optionaler Sensor für UV-Index-Messungen.",
+          "uv_index_sensor": "Optionaler Sensor, der die Schätzung der Bewölkung unterstützt.",
           "wind_direction_sensor": "Optionaler Sensor für Windrichtungsdaten.",
           "wind_gust_sensor": "Optionaler Sensor für Windböenmessungen.",
-          "wind_speed_sensor": "Optionaler Sensor für Windgeschwindigkeitsmessungen.",
+          "wind_speed_sensor": "Optionaler Sensor für Windverhältnisse und die gefühlte Temperatur. Hilft auch, Gewitter abzuschätzen, wenn kein Blitzsensor vorhanden ist.",
           "lightning_count_sensor": "Optionaler Sensor für die Echtzeit-Blitzerkennung mit einem Hardware-Blitzdetektor (z. B. Ecowitt WH57). Liefert die Anzahl der erkannten Blitzeinschläge. Wenn konfiguriert, ersetzt er die heuristische Blitzerkennung anhand von Luftdruck- und Windmustern.",
           "lightning_distance_sensor": "Optionaler Sensor, der die Entfernung zum zuletzt erkannten Blitzeinschlag liefert. Wird zusammen mit dem Blitzzähler-Sensor verwendet, um festzustellen, ob Blitze in der Nähe sind. Unterstützt sowohl km als auch mi.",
           "lightning_time_sensor": "Optionaler Sensor, der den Zeitstempel des zuletzt erkannten Blitzeinschlags liefert. Stellt sicher, dass nur aktuelle Einschläge (innerhalb der letzten 30 Minuten) Gewitterbedingungen auslösen, damit veraltete Erkennungen nicht bestehen bleiben."
@@ -118,7 +118,7 @@
         "data_description": {
           "wind_direction_sensor": "Optionaler Sensor für Windrichtungsdaten.",
           "wind_gust_sensor": "Optionaler Sensor für Windböenmessungen.",
-          "wind_speed_sensor": "Optionaler Sensor für Windgeschwindigkeitsmessungen."
+          "wind_speed_sensor": "Optionaler Sensor für Windverhältnisse und die gefühlte Temperatur. Hilft auch, Gewitter abzuschätzen, wenn kein Blitzsensor vorhanden ist."
         },
         "description": "Konfigurieren Sie Windgeschwindigkeits-, Richtungs- und Böensensoren.",
         "title": "Wind-Sensoren"
@@ -143,8 +143,8 @@
         },
         "data_description": {
           "altitude": "Höhe der Station über dem Meeresspiegel. Wird verwendet, um Druckmessungen auf Meeresspiegel-Äquivalent für genaue Wettererkennung anzupassen. Setzen Sie auf 0, wenn Ihr Drucksensor bereits Meeresspiegel-Druck (MSLP) oder Rohsensor-Messungen bereitstellt. Verbessert die Vorhersage-Genauigkeit, insbesondere für druckbasierte Wettervorhersagen.",
-          "dewpoint_sensor": "Optionaler Sensor, der direkte Taupunktmessung für maximale Genauigkeit bereitstellt. Wird in der Nebel-Erkennung (>98% Luftfeuchtigkeit + Taupunkt) und Komfortberechnungen verwendet. Fällt zurück auf berechneten Taupunkt, falls nicht bereitgestellt.",
-          "humidity_sensor": "Optionaler Sensor, der für Nebel-Erkennung unerlässlich ist (wird bei >98% Luftfeuchtigkeit ausgelöst). Wird in Komfortindex-, Hitzeindex-Berechnungen und Bestimmung der Niederschlags-Wahrscheinlichkeit verwendet.",
+          "dewpoint_sensor": "Optionaler Sensor für die direkte Taupunktmessung, wird für die Nebelerkennung verwendet. Ohne ihn wird der Taupunkt aus Temperatur und Luftfeuchtigkeit berechnet.",
+          "humidity_sensor": "Optionaler Sensor für die Nebelerkennung, die gefühlte Temperatur und die Feuchtevorhersage.",
           "outdoor_temp_sensor": "Erforderlicher Sensor für grundlegende Wettererkennung. Stellt Temperaturmessungen zur Verfügung, die in allen Wetterberechnungen und Bedingungserkennungen verwendet werden.",
           "pressure_sensor": "Optionaler Sensor, der Wettervorhersagen ermöglicht (5 Tage und stündlich). Erkennt Stürme durch schnelle Druckabfälle und bietet Trendanalysen für die Vorhersage von Wettermodellen."
         },
@@ -195,20 +195,20 @@
         },
         "data_description": {
           "altitude": "Höhe der Station über dem Meeresspiegel. Wird verwendet, um Druckmessungen auf Meeresspiegel-Äquivalent für genaue Wettererkennung anzupassen. Setzen Sie auf 0, wenn Ihr Drucksensor bereits Meeresspiegel-Druck (MSLP) oder Rohsensor-Messungen bereitstellt. Verbessert die Vorhersage-Genauigkeit, insbesondere für druckbasierte Wettervorhersagen. Verwendet standardmäßig Ihre Home Assistant Höhen-Einstellung, falls verfügbar, andernfalls 0.0 (verwendet Ihr Home Assistant Einheitensystem).",
-          "dewpoint_sensor": "Optionaler Sensor, der direkte Taupunktmessung für maximale Genauigkeit bereitstellt. Wird in der Nebel-Erkennung (>98% Luftfeuchtigkeit + Taupunkt) und Komfortberechnungen verwendet. Fällt zurück auf berechneten Taupunkt, falls nicht bereitgestellt.",
-          "humidity_sensor": "Optionaler Sensor, der für Nebel-Erkennung unerlässlich ist (wird bei >98% Luftfeuchtigkeit ausgelöst). Wird in Komfortindex-, Hitzeindex-Berechnungen und Bestimmung der Niederschlags-Wahrscheinlichkeit verwendet.",
+          "dewpoint_sensor": "Optionaler Sensor für die direkte Taupunktmessung, wird für die Nebelerkennung verwendet. Ohne ihn wird der Taupunkt aus Temperatur und Luftfeuchtigkeit berechnet.",
+          "humidity_sensor": "Optionaler Sensor für die Nebelerkennung, die gefühlte Temperatur und die Feuchtevorhersage.",
           "outdoor_temp_sensor": "Erforderlicher Sensor für grundlegende Wettererkennung. Stellt Temperaturmessungen zur Verfügung, die in allen Wetterberechnungen und Bedingungserkennungen verwendet werden.",
           "pressure_sensor": "Optionaler Sensor, der Wettervorhersagen ermöglicht (5 Tage und stündlich). Erkennt Stürme durch schnelle Druckabfälle und bietet Trendanalysen für die Vorhersage von Wettermodellen.",
           "rain_rate_sensor": "Optionaler Sensor für direkte Niederschlags-Intensitäts-Messung. Löst regnerische/stürmische Wetterbedingungen aus und überschreibt andere Bedingungen, wenn Regen erkannt wird.",
-          "rain_state_sensor": "Optionaler Sensor für boolesche Regen-Erkennung (trockene/nasse Zustände). Bietet sofortige Wetterbedingungs-Überschreibung bei Nässe und Backup-Niederschlags-Erkennung.",
+          "rain_state_sensor": "Optionaler Regensensor (nass oder trocken). Erkennt leichten Nieselregen, den der Regenratensensor nicht misst. Tau wird ignoriert.",
           "solar_lux_sensor": "Optionaler Sensor für lichtbasierte Tag/Nacht-Erkennung. Backup-Wolkenbedeckungs-Erkennung und Sichtbarkeits-Berechnungen, wenn Solarstrahlungs-Sensor nicht verfügbar.",
-          "solar_radiation_sensor": "Optionaler Sensor für primäre Wolkenbedeckungs-Erkennung (>400 W/m² = sonnig, <100 = bewölkt). Wird in Nebel-Erkennung verwendet und überschreibt andere Bedingungen für klaren Himmel-Erkennung.",
-          "sun_sensor": "Optionaler Sensor, der Sonnenhöhen-Daten für genaue Wolkenbedeckungs-Berechnungen bereitstellt. Verbessert die Wettererkennungs-Genauigkeit unter Berücksichtigung der Sonnenposition (höhere Erhebung = mehr erwartete Sonnenstrahlung). Fällt zurück auf 45° Erhebung, falls nicht konfiguriert.",
+          "solar_radiation_sensor": "Optionaler Sensor, die Hauptquelle für die Bewölkung. Der Messwert wird mit dem Wert eines klaren Himmels beim aktuellen Sonnenstand verglichen.",
+          "sun_sensor": "Optionaler Sensor für den Sonnenstand, nötig für eine genaue Bewölkung und für klare Nächte. Verwenden Sie die integrierte Entität `sun.sun` oder eine `sensor.*`-Entität, die die Höhe in Grad meldet (zum Beispiel `sensor.sun_solar_elevation`). Ohne ihn wird der Sonnenstand nur aus der Sonnenstrahlung geschätzt.",
           "update_interval": "Wie oft die Wetterdaten aktualisiert und die Sensoren abgefragt werden. Bereich: 1-60 Minuten. Niedrigere Werte bieten reaktionsschnellere Updates, können aber die Systemlast erhöhen.",
-          "uv_index_sensor": "Optionaler Sensor für klare Himmel-Bestätigung (hoher UV = definitiv sonnig). Bietet Sonnenintensitäts-Messung für Sicherheitsempfehlungen und verbesserte sonnige Wetter-Erkennungs-Genauigkeit.",
+          "uv_index_sensor": "Optionaler Sensor, der die Schätzung der Bewölkung unterstützt.",
           "wind_direction_sensor": "Optionaler Sensor, der Windrichtungsdaten für detaillierte Wetterberichte bereitstellt. Wird im Sturm-Tracking und verbessert die Vorhersage-Genauigkeit mit richtungsbezogenen Winddaten.",
           "wind_gust_sensor": "Optionaler Sensor für schwere Wetter-Erkennung und Sturm-Intensitäts-Messung. Bietet Sicherheitswarnungen für gefährliche Windbedingungen und verbesserte Sturm-Klassifizierung.",
-          "wind_speed_sensor": "Optionaler Sensor für Windbedingungs-Erkennung. Sturm-Erkennung (>25 km/h + Regen = stürmisch), Windchill-Berechnungen und schwere Wetterwarnungen.",
+          "wind_speed_sensor": "Optionaler Sensor für Windverhältnisse und die gefühlte Temperatur. Hilft auch, Gewitter abzuschätzen, wenn kein Blitzsensor vorhanden ist.",
           "lightning_count_sensor": "Optionaler Sensor für die Echtzeit-Blitzerkennung mit einem Hardware-Blitzdetektor (z. B. Ecowitt WH57). Liefert die Anzahl der erkannten Blitzeinschläge. Wenn konfiguriert, ersetzt er die heuristische Blitzerkennung anhand von Luftdruck- und Windmustern.",
           "lightning_distance_sensor": "Optionaler Sensor, der die Entfernung zum zuletzt erkannten Blitzeinschlag liefert. Wird zusammen mit dem Blitzzähler-Sensor verwendet, um festzustellen, ob Blitze in der Nähe sind. Unterstützt sowohl km als auch mi.",
           "lightning_time_sensor": "Optionaler Sensor, der den Zeitstempel des zuletzt erkannten Blitzeinschlags liefert. Stellt sicher, dass nur aktuelle Einschläge (innerhalb der letzten 30 Minuten) Gewitterbedingungen auslösen, damit veraltete Erkennungen nicht bestehen bleiben."
@@ -230,7 +230,7 @@
         },
         "data_description": {
           "rain_rate_sensor": "Optionaler Sensor für direkte Niederschlags-Intensitäts-Messung. Löst regnerische/stürmische Wetterbedingungen aus und überschreibt andere Bedingungen, wenn Regen erkannt wird.",
-          "rain_state_sensor": "Optionaler Sensor für boolesche Regen-Erkennung (trockene/nasse Zustände). Bietet sofortige Wetterbedingungs-Überschreibung bei Nässe und Backup-Niederschlags-Erkennung."
+          "rain_state_sensor": "Optionaler Regensensor (nass oder trocken). Erkennt leichten Nieselregen, den der Regenratensensor nicht misst. Tau wird ignoriert."
         },
         "title": "Regen-Sensoren"
       },
@@ -244,10 +244,10 @@
         },
         "data_description": {
           "solar_lux_sensor": "Optionaler Sensor für lichtbasierte Tag/Nacht-Erkennung. Backup-Wolkenbedeckungs-Erkennung und Sichtbarkeits-Berechnungen, wenn Solarstrahlungs-Sensor nicht verfügbar.",
-          "solar_radiation_sensor": "Optionaler Sensor für primäre Wolkenbedeckungs-Erkennung (>400 W/m² = sonnig, <100 = bewölkt). Wird in Nebel-Erkennung verwendet und überschreibt andere Bedingungen für klaren Himmel-Erkennung.",
-          "sun_sensor": "Optionaler Sensor, der Sonnenhöhen-Daten für genaue Wolkenbedeckungs-Berechnungen bereitstellt. Verbessert die Wettererkennungs-Genauigkeit unter Berücksichtigung der Sonnenposition (höhere Erhebung = mehr erwartete Sonnenstrahlung). Fällt zurück auf 45° Erhebung, falls nicht konfiguriert.",
-          "uv_index_sensor": "Optionaler Sensor für klare Himmel-Bestätigung (hoher UV = definitiv sonnig). Bietet Sonnenintensitäts-Messung für Sicherheitsempfehlungen und verbesserte sonnige Wetter-Erkennungs-Genauigkeit.",
-          "zenith_max_radiation": "Maximale Sonnenstrahlung im Zenit (direkt über der Sonne). Wird verwendet, um Sonnenstrahlungsmessungen für genaue Wolkenbedeckungsberechnungen zu normalisieren. Typische Werte: 400-1200 W/m² abhängig von Standort und atmosphärischen Bedingungen."
+          "solar_radiation_sensor": "Optionaler Sensor, die Hauptquelle für die Bewölkung. Der Messwert wird mit dem Wert eines klaren Himmels beim aktuellen Sonnenstand verglichen.",
+          "sun_sensor": "Optionaler Sensor für den Sonnenstand, nötig für eine genaue Bewölkung und für klare Nächte. Verwenden Sie die integrierte Entität `sun.sun` oder eine `sensor.*`-Entität, die die Höhe in Grad meldet (zum Beispiel `sensor.sun_solar_elevation`). Ohne ihn wird der Sonnenstand nur aus der Sonnenstrahlung geschätzt.",
+          "uv_index_sensor": "Optionaler Sensor, der die Schätzung der Bewölkung unterstützt.",
+          "zenith_max_radiation": "Der Wert, den Ihr Solarsensor bei klarem Himmel und senkrecht stehender Sonne messen würde. Lassen Sie ihn bei etwa 1000 W/m², außer das Protokoll empfiehlt an klaren Tagen eine Erhöhung. Ist er zu hoch, wird klarer Himmel als teilweise bewölkt angezeigt."
         },
         "title": "Solar- und Sonnen-Sensoren"
       },
@@ -260,7 +260,7 @@
         "data_description": {
           "wind_direction_sensor": "Optionaler Sensor, der Windrichtungsdaten für detaillierte Wetterberichte bereitstellt. Wird im Sturm-Tracking und verbessert die Vorhersage-Genauigkeit mit richtungsbezogenen Winddaten.",
           "wind_gust_sensor": "Optionaler Sensor für schwere Wetter-Erkennung und Sturm-Intensitäts-Messung. Bietet Sicherheitswarnungen für gefährliche Windbedingungen und verbesserte Sturm-Klassifizierung.",
-          "wind_speed_sensor": "Optionaler Sensor für Windbedingungs-Erkennung. Sturm-Erkennung (>25 km/h + Regen = stürmisch), Windchill-Berechnungen und schwere Wetterwarnungen."
+          "wind_speed_sensor": "Optionaler Sensor für Windverhältnisse und die gefühlte Temperatur. Hilft auch, Gewitter abzuschätzen, wenn kein Blitzsensor vorhanden ist."
         },
         "title": "Wind-Sensoren"
       }

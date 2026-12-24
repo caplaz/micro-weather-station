@@ -11,10 +11,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.micro_weather import (
-    MicroWeatherCoordinator,
-    async_update_options,
-)
+from custom_components.micro_weather import MicroWeatherCoordinator
 from custom_components.micro_weather.analysis.solar import SolarAnalyzer
 from custom_components.micro_weather.const import DOMAIN
 
@@ -121,26 +118,41 @@ async def test_rainy_afternoon_is_a_cloudy_night(recorder_mock, hass):
     assert coordinator.data["condition"] == "cloudy"
 
 
-async def test_new_zenith_applies_to_the_past_afternoon(recorder_mock, hass, caplog):
-    """Correcting the zenith value recalculates the evening sky."""
+async def test_new_settings_apply_to_everything(
+    recorder_mock, hass, enable_custom_integrations, caplog
+):
+    """Changed settings recalculate the evening sky and reach the forecast."""
     record(hass, TEMP, 70, timedelta(hours=30), "°F")
     record_sunny_day(hass)
     await async_wait_recording_done(hass)
 
-    coordinator = await start(hass, zenith_max_radiation=1500.0)
-    assert coordinator.data["condition"] != "clear-night"
+    entry = MockConfigEntry(
+        domain=DOMAIN, options={**OPTIONS, "zenith_max_radiation": 1500.0}
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    old = hass.data[DOMAIN][entry.entry_id]
+    assert old.data["condition"] != "clear-night"
 
-    hass.config_entries._entries[coordinator.entry.entry_id] = coordinator.entry
-    hass.data[DOMAIN] = {coordinator.entry.entry_id: coordinator}
     hass.config_entries.async_update_entry(
-        coordinator.entry,
+        entry,
         options={**OPTIONS, "zenith_max_radiation": 1000.0, "update_interval": 10.0},
     )
-    await async_update_options(hass, coordinator.entry)
     await hass.async_block_till_done()
+
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    assert coordinator is not old
     assert coordinator.data["condition"] == "clear-night"
     assert coordinator.update_interval == timedelta(minutes=10)
-    await coordinator.async_shutdown()
+
+    # The hourly forecast must not keep reading the replaced history
+    entity = hass.data["entity_components"]["weather"].get_entity(
+        "weather.micro_weather_station"
+    )
+    assert entity._hourly_generator.trends_analyzer is coordinator.trends_analyzer
+    assert entity._meteorological_analyzer.solar_analyzer is coordinator.solar_analyzer
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
     # Too low a value must not log the calibration hint for every old reading
     await start(hass, zenith_max_radiation=500.0)

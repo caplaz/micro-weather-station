@@ -56,6 +56,8 @@ Checked against a year of observations (2025) at four US airports.
   rejected, so updates always ran every 5 minutes. **The interval you saved
   earlier now takes effect**, so check that it is the one you want. 5 minutes is
   recommended.
+- **Changed settings reach the hourly forecast**: it kept using the old settings
+  and stopped receiving new readings until the next restart.
 
 ### Rain amounts
 
@@ -79,6 +81,7 @@ Checked against a year of observations (2025) at four US airports.
   entities, modules and forecast methods that do not exist. The two algorithm
   documents are rewritten from the code and state the measured accuracy, and
   the README now explains Station Altitude and Zenith Max Radiation.
+- **The setup screens explain the current rules**, in all six languages.
 
 ### Translations
 

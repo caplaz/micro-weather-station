@@ -121,7 +121,9 @@ ELSE:                     → "cloudy"
 
 **Windy** replaces `sunny` when the wind is at least 19 mph, or at least 8 mph with a gust factor > 2 and gusts above 15 mph. Under cloud the sky condition is kept.
 
-Without solar, lux or UV readings and without a sun sensor, the sky is guessed from humidity, dewpoint spread and pressure.
+With a sun sensor but no solar, lux or UV readings, the daytime sky is guessed from humidity, dewpoint spread and pressure.
+
+**With neither a light sensor nor a sun sensor, day and night cannot be told apart.** The night rules below are then used all day, so noon can read `clear-night`. Set the sun sensor to `sun.sun` to avoid this.
 
 ### 6. Twilight
 
@@ -263,7 +265,7 @@ At startup and after a settings change they are reloaded from the Home Assistant
 
 ## Which Sensors Matter
 
-Only the outdoor temperature is required.
+Only the outdoor temperature is required, but set the sun sensor to `sun.sun` as well: it is always available, and day and night cannot be told apart without it or a light sensor.
 
 | For | Needs |
 | --- | ----- |
