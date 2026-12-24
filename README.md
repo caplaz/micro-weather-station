@@ -32,6 +32,7 @@ This integration analyzes your real sensor data to provide weather conditions th
 - 🌦️ **Weather Entity**: One weather entity with current conditions and forecasts
 - 🌡️ **"Feels Like" Temp**: Calculates Apparent Temperature (Heat Index/Wind Chill) automatically
 - 📈 **Local Forecast**: 5-day daily and 24-hour hourly forecasts from your own readings, most useful for the next 6 to 24 hours
+- 🛰️ **Optional External Forecast**: Pick any other weather entity to supply the coming days, with the local forecast as the fallback
 - ⚙️ **Flexible Configuration**: Works with any combination of available sensors
 - 🔧 **Dynamic Sensor Management**: Add or remove sensors anytime through the options flow
 - 🔄 **Real-time Analysis**: Updates based on actual sensor readings
@@ -98,6 +99,7 @@ For advanced users or custom setups.
    ├── __init__.py
    ├── config_flow.py
    ├── const.py
+   ├── external_forecast.py
    ├── history.py
    ├── manifest.json
    ├── meteorological_constants.py
@@ -282,6 +284,7 @@ Configure additional sensors for enhanced weather detection:
 | **UV Index**        | UV index sensor               | Clear sky detection and solar intensity                |
 | **Sun Sensor**      | Solar elevation sensor        | Precise cloud cover calculations based on sun position (accepts `sun.sun` or a `sensor.*` entity reporting the elevation in degrees, e.g. `sensor.sun_solar_elevation`). **Set it to `sun.sun`**: needed for clear nights, and to tell day from night without a light sensor |
 | **Lightning Strike Count, Distance, Time** | Lightning detector, e.g. Ecowitt WH57 | Real thunderstorm detection instead of a guess |
+| **Forecast Entity** | Any `weather.*` entity from a weather service | Hourly and daily forecast, see [External forecast](#external-forecast-optional) |
 
 #### Unit Conversion Support
 
@@ -312,6 +315,7 @@ Wind Speed: sensor.wind_speed # Optional - wind conditions
 Rain State: binary_sensor.rain_detector # Optional - precipitation detection
 Solar Radiation: sensor.solar_radiation # Optional - cloud cover analysis
 Sun Sensor: sun.sun # Optional - cloud cover and clear nights
+Forecast Entity: weather.my_weather_service # Optional - forecast for the coming days
 ```
 
 **Note**: The integration focuses on outdoor environmental sensors. Indoor sensors are not used for weather condition detection.
@@ -377,7 +381,22 @@ The integration provides a 5-day daily and a 24-hour hourly forecast from your o
 - **Daily highs and lows** start from what your station measured in the last 24 hours.
 - **Hourly rain** starts from the rain falling now and fades out over a few hours.
 
-**What to expect:** one station cannot see weather that has not arrived yet. The forecast is most useful for the next 6 to 24 hours. From tomorrow onward, temperatures are about as accurate as repeating the last 24 hours, and rain is rarely caught more than a day ahead. For those days, use a weather service as well.
+**What to expect:** one station cannot see weather that has not arrived yet. The forecast is most useful for the next 6 to 24 hours. From tomorrow onward, temperatures are about as accurate as repeating the last 24 hours, and rain is rarely caught more than a day ahead. For those days, add an external forecast.
+
+### External Forecast (optional)
+
+Pick any other weather entity you already have in Home Assistant, such as the National Weather Service, Pirate Weather, Open-Meteo or Met.no: **Settings → Devices & Services → Micro Weather Station → Configure → Configure External Forecast**. Leave it blank (the default) to use only your own sensors.
+
+- **Your sensors keep the current conditions.** While it is raining at your station, the current hour shows the measured rain.
+- **The entity supplies the hourly and daily forecast**, as it is, without correction for your location.
+- **Daily rows** use its daily forecast. If it has none, they are built from its day/night forecast, or else from its hourly one.
+- **Missing highs, lows, humidity, wind or conditions** in a daily row are filled in from the station's own forecast for the first five days. A missing rain amount stays empty.
+- **If the entity is unavailable or has no forecast**, the local forecast is used. This is decided separately for daily and hourly, so an entity without an hourly forecast still supplies the days.
+- **The number of days and hours** is what the entity offers.
+
+Two attributes of the weather entity show what is in use: `daily_forecast_source` and `hourly_forecast_source`. They contain the entity ID or `local`, and exist only when a forecast entity is set.
+
+You cannot pick this integration's own entity. Do not pick a template or group that copies it either, because the forecast would feed itself.
 
 For the method and the measured accuracy, see [WEATHER_FORECAST_ALGORITHM](WEATHER_FORECAST_ALGORITHM.md).
 
@@ -386,7 +405,8 @@ For the method and the measured accuracy, see [WEATHER_FORECAST_ALGORITHM](WEATH
 **The integration never downloads historical weather data.** It has no archive or
 external weather service to fetch from: it reads only the Home Assistant entities
 you mapped in the configuration flow, plus their last 48 hours from your own
-Home Assistant recorder when it starts. It keeps working offline.
+Home Assistant recorder when it starts. It keeps working offline. An external
+forecast, if you set one, also comes from a Home Assistant entity.
 
 Two different things are called "history" here:
 

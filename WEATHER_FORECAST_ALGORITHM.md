@@ -4,14 +4,14 @@ How the integration builds its 5-day daily and 24-hour hourly forecasts from you
 
 ## What to Expect
 
-The forecast uses only your station: no weather model, no satellite, no other stations. One station cannot see weather that has not arrived yet, so the forecast is most useful for the next 6 to 24 hours.
+Unless you set an [external forecast](#external-forecast), the forecast uses only your station: no weather model, no satellite, no other stations. One station cannot see weather that has not arrived yet, so the forecast is most useful for the next 6 to 24 hours.
 
 In a backtest on 2025 observations from four US airports:
 
 - Tomorrow's **low** was off by 2.3°C on average.
 - Tomorrow's **high** was off by 3.6°C on average.
 - From tomorrow onward, both are about as accurate as repeating the last 24 hours.
-- **Rain more than a day ahead is almost never caught.** Use a weather service for that.
+- **Rain more than a day ahead is almost never caught.** An [external forecast](#external-forecast) helps with that.
 
 ## Overview
 
@@ -22,6 +22,7 @@ In a backtest on 2025 observations from four US airports:
 | `forecast/evolution.py` | Turns the pressure trend into a timeline of conditions |
 | `forecast/daily.py` | Five daily rows |
 | `forecast/hourly.py` | Twenty-four hourly rows |
+| `external_forecast.py` | Optional forecast from another weather entity |
 
 `weather_detector.py` creates the daily forecast on every update. `weather.py` creates the hourly forecast when it is requested, and pushes both to open dashboards after every update. The history is reloaded from the Home Assistant recorder after a restart.
 
@@ -157,6 +158,31 @@ Typical rates are 3 mm/h for pouring, 2.5 for thunderstorms, 1 for rain and 0.5 
 ### Wind and Humidity
 
 Both start from the current reading and follow a daily curve. Wind is multiplied by the factor for the condition. Humidity moves 15% toward the typical value for the condition.
+
+## External Forecast
+
+With a forecast entity set, its forecast replaces the local daily and hourly rows. The values are not corrected for your location.
+
+**Reading it.** After every update, `weather.get_forecasts` is called for the entity's hourly forecast and its daily one, or the day/night one if there is no daily. The answer is converted from the units the entity displays. The entity is also read when it becomes available, for example after a restart. All calls together may take 10 seconds.
+
+**Daily rows** come from the first source that has a usable day, today or later:
+
+1. The daily forecast.
+2. The day/night forecast. Each day is paired with the night that follows it. In the evening, when only the night is left, today's high is the highest temperature measured since midnight.
+3. The hourly forecast, grouped by local day. For today, the temperatures measured since midnight count toward the high and low. A last day that is cut off is left out. The condition is the most common one between 06:00 and 21:00, and a wet one wins if it covers at least 3 hours.
+
+Every row is stamped with local midnight. A service that stamps days with midnight UTC means the written date.
+
+**Gaps** in the first five days are filled from the local row of the same day:
+
+- A missing low is the external high minus the local difference between high and low, and a missing high the reverse. The local low itself could be warmer than the external high ahead of a cold front.
+- Missing humidity, wind and conditions are copied.
+- A missing rain amount stays empty, because the local amount belongs to the local condition.
+- If the forecast starts tomorrow, the local row for today is added.
+
+**Hourly rows** start with the period in progress. If the station measures rain or snow now, that period shows the measured condition and at least the measured amount for one hour.
+
+**Fallback.** When the entity is missing, unavailable, too slow, or gives nothing usable, the local forecast is used. Daily and hourly are decided separately, and the attributes `daily_forecast_source` and `hourly_forecast_source` show the result.
 
 ## Missing Data
 

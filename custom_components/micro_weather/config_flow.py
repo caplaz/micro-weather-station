@@ -5,7 +5,11 @@ from typing import Any
 
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import (
+    ATTR_SUPPORTED_FEATURES,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
@@ -14,6 +18,7 @@ from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 from .const import (
     CONF_ALTITUDE,
     CONF_DEWPOINT_SENSOR,
+    CONF_FORECAST_ENTITY,
     CONF_HUMIDITY_SENSOR,
     CONF_LIGHTNING_COUNT_SENSOR,
     CONF_LIGHTNING_DISTANCE_SENSOR,
@@ -35,6 +40,7 @@ from .const import (
     DEFAULT_ZENITH_MAX_RADIATION,
     DOMAIN,
 )
+from .external_forecast import own_weather_entities
 from .schema import UNDEFINED, Optional, Required, Schema
 
 _LOGGER = logging.getLogger(__name__)
@@ -69,6 +75,41 @@ def _validate_sun_sensor(hass: HomeAssistant, entity_id: str | None) -> str | No
         return "sun_sensor_not_numeric"
 
     return None
+
+
+def _validate_forecast_entity(hass: HomeAssistant, entity_id: str | None) -> str | None:
+    """Check that the selected weather entity can supply a forecast.
+
+    Args:
+        hass: Home Assistant instance, used to read the entity.
+        entity_id: The selected entity, if any.
+
+    Returns:
+        An error key when the entity cannot be used, None otherwise.
+    """
+    if not entity_id:
+        return None
+
+    if entity_id in own_weather_entities(hass):
+        return "forecast_entity_own"
+
+    state = hass.states.get(entity_id)
+    if state is None or state.state == STATE_UNAVAILABLE:
+        return None  # It may come back; the local forecast is used until then
+
+    if not state.attributes.get(ATTR_SUPPORTED_FEATURES):
+        return "forecast_entity_unsupported"
+
+    return None
+
+
+def _forecast_entity_selector(hass: HomeAssistant) -> selector.EntitySelector:
+    """Return a picker for any weather entity except our own."""
+    return selector.EntitySelector(
+        selector.EntitySelectorConfig(
+            domain="weather", exclude_entities=own_weather_entities(hass)
+        )
+    )
 
 
 class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
@@ -112,6 +153,10 @@ class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
                 self.hass, user_input.get(CONF_SUN_SENSOR)
             ):
                 errors["base"] = sun_error
+            elif forecast_error := _validate_forecast_entity(
+                self.hass, user_input.get(CONF_FORECAST_ENTITY)
+            ):
+                errors["base"] = forecast_error
             else:
                 return self.async_create_entry(
                     title="Micro Weather Station",
@@ -202,6 +247,7 @@ class ConfigFlowHandler(ConfigFlow, domain=DOMAIN):
                 Optional(CONF_LIGHTNING_TIME_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig()
                 ),
+                Optional(CONF_FORECAST_ENTITY): _forecast_entity_selector(self.hass),
                 Optional(
                     CONF_UPDATE_INTERVAL, default=DEFAULT_UPDATE_INTERVAL
                 ): selector.NumberSelector(
@@ -278,6 +324,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 return await self.async_step_solar()
             elif user_input["next_step_id"] == "lightning":
                 return await self.async_step_lightning()
+            elif user_input["next_step_id"] == "forecast":
+                return await self.async_step_forecast()
             elif user_input["next_step_id"] == "device_config":
                 return await self.async_step_device_config()
 
@@ -289,6 +337,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 "rain",
                 "solar",
                 "lightning",
+                "forecast",
                 "device_config",
             ],
         )
@@ -721,6 +770,40 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             data_schema=data_schema,
         )
 
+    async def async_step_forecast(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Handle the optional external forecast."""
+        errors: dict[str, str] = {}
+        options = self._current_options()
+
+        if user_input is not None:
+            entity_id = user_input.get(CONF_FORECAST_ENTITY) or None
+            if error := _validate_forecast_entity(self.hass, entity_id):
+                errors["base"] = error
+            else:
+                self._data[CONF_FORECAST_ENTITY] = entity_id
+                options[CONF_FORECAST_ENTITY] = entity_id
+                self.hass.config_entries.async_update_entry(
+                    self.config_entry, options=options
+                )
+                return await self.async_step_init()
+
+        return self.async_show_form(
+            step_id="forecast",
+            data_schema=self.add_suggested_values_to_schema(
+                Schema(
+                    {
+                        Optional(
+                            CONF_FORECAST_ENTITY, default=UNDEFINED
+                        ): _forecast_entity_selector(self.hass)
+                    }
+                ),
+                options,
+            ),
+            errors=errors,
+        )
+
     async def async_step_device_config(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -754,6 +837,7 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     CONF_LIGHTNING_COUNT_SENSOR,
                     CONF_LIGHTNING_DISTANCE_SENSOR,
                     CONF_LIGHTNING_TIME_SENSOR,
+                    CONF_FORECAST_ENTITY,
                 ]
 
                 for field in all_sensor_fields:
