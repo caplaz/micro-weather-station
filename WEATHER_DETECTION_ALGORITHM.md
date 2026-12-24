@@ -92,45 +92,30 @@ The core analyzer implements a comprehensive 7-priority system with meteorologic
 **Smart Moisture Analysis:**
 
 ```
-Weather Analysis Module:
-IF rain_rate > 0.01 in/h (significant precipitation):
-    → Proceed to precipitation classification
-
-Weather Detector Module:
-IF rain_rate > 0.05 in/h (conservative threshold to avoid dew detection):
-    → Proceed to precipitation classification
-
-ELIF rain_state = "wet" AND rain_rate ≤ threshold:
-    → Check for fog conditions first
-    IF fog conditions detected (humidity ≥98%, dewpoint_spread ≤2°F, wind ≤3mph):
-        → "foggy"
-    ELSE:
-        → Proceed to precipitation classification
+IF rain_rate > 0.01 in/h:
+    → Rain or snow
+ELIF rain_state = "wet" AND NOT explained by something else:
+    → Rain or snow (drizzle can stay below what the rate sensor measures)
 ```
 
-**Note**: The system uses two different rain rate thresholds:
-
-- **0.01 in/h** in weather_analysis.py (more sensitive)
-- **0.05 in/h** in weather_detector.py (more conservative to avoid false positives from dew)
-
-**Dew/Condensation Detection (Version 4.0.0):**
-
-The system now includes intelligent dew detection to prevent false rain alerts on humid mornings:
+A wet sensor without a significant rate is explained by something else when:
 
 ```
-IF rain_rate < 0.02 in/h AND humidity > 90% AND dewpoint_spread < 3°F AND wind_speed < 3 mph:
-    → Likely dew/condensation, not precipitation
-    → Skip precipitation detection, continue to other conditions
+IF 0.005 ≤ rain_rate ≤ 0.01 in/h:
+    dew:       wind < 2 mph AND humidity ≥ 95% AND dewpoint_spread < 2°F
+ELSE (rate below 0.005 in/h):
+    dew:       wind < 3 mph AND humidity ≥ 85%
+    leftover:  sun ≥ 10° up AND solar radiation ≥ 60% of the clear-sky value
 ```
 
-This prevents the common false positive where morning dew on a rain sensor triggers incorrect "rainy" conditions.
+Real drizzle in calm, very humid air looks the same as dew and is not reported. A sensor that dries slowly after rain can keep showing rain at night or under cloud.
 
 **Precipitation Classification:**
 
 ```
 IF outdoor_temp ≤ 32°F:
     → "snowy" (any precipitation at freezing temps)
-ELIF pressure < 29.20 inHg OR (pressure < 29.50 inHg AND wind_speed ≥19mph AND rain_rate > 0.1) OR (pressure < 29.50 inHg AND is_very_gusty AND rain_rate > 0.25):
+ELIF no lightning sensor AND ((pressure < 29.50 inHg AND wind_speed ≥19mph AND rain_rate > 0.1) OR (pressure < 29.50 inHg AND is_very_gusty AND rain_rate > 0.25) OR severe turbulence with rain):
     → "lightning-rainy" (thunderstorm/severe weather with precipitation)
 ELIF rain_rate ≥ 0.25 in/h:
     → "pouring" (heavy rain)
@@ -143,15 +128,12 @@ ELSE:
 #### Priority 3: Severe Weather Conditions (No Precipitation)
 
 ```
-IF pressure < 29.50 inHg AND wind_speed ≥19mph AND gust_factor >2.0 AND wind_gust >15mph:
-    → "lightning" (severe weather system approaching)
-ELIF gust_factor >3.0 AND wind_gust >40mph:
-    → "lightning" (severe turbulence indicating thunderstorm activity)
-ELIF wind_gust > 40mph:
-    → "lightning" (extreme gusts)
-ELIF wind_speed ≥ 32mph:
-    → "windy" (gale force winds)
+IF wind_speed ≥ 32mph OR wind_gust > 40mph:
+    → "windy"
 ```
+
+Wind and pressure alone never produce "lightning". A dry thunderstorm is only reported by a lightning sensor, and when one is configured the thunderstorm guess above is switched off.
+
 
 #### Priority 2: Fog Conditions (Critical for Safety)
 
@@ -351,7 +333,7 @@ Station sensors cannot see the sky after dark, so the best available estimate is
 
 The limits are lower than the daytime ones because this cloud cover is really lost sunlight, which understates broken cloud: 12% lost corresponds to about half the sky covered.
 
-**Expected accuracy:** in a 2025 backtest at four US airports this matched the observed night sky about 55% of the time, against about 20% for the previous pressure-based rules. Clouds that arrive after sunset cannot be detected.
+**Expected accuracy:** in a 2025 backtest at four US airports this matched the observed night sky about 58% of the time, against about 20% for the previous pressure-based rules. Clouds that arrive after sunset cannot be detected.
 
 ## Hysteresis and Condition Stability
 
@@ -507,12 +489,7 @@ This correction ensures that weather detection accuracy remains consistent acros
 
 **Enhanced Storm Detection:**
 
-Severe turbulence indicators (gust_factor >3.0 or gusts >40 mph) can indicate thunderstorm activity even without precipitation, improving detection of:
-
-- Dry thunderstorms
-- Approaching severe weather
-- Microbursts and downbursts
-- Tornadic activity
+Severe turbulence (gust_factor >3.0 with gusts >20 mph, or gusts >40 mph) counts as a thunderstorm only together with rain, and only without a lightning sensor. Without rain, gusts above 40 mph are reported as `windy`.
 
 ## Rain State Sensor Requirements
 
@@ -525,10 +502,7 @@ Severe turbulence indicators (gust_factor >3.0 or gusts >40 mph) can indicate th
 
 ## Fog vs Precipitation Detection
 
-When `rain_state` sensor shows "wet" with no significant `rain_rate`, the system checks for fog conditions first:
-
-1. **Fog Moisture**: High humidity, minimal dewpoint spread, light winds, **AND very low solar radiation**
-2. **Precipitation Moisture**: Measurable rain rate OR wet sensor without fog conditions
+A wet `rain_state` with no significant `rain_rate` counts as rain unless dew or leftover water explains it (see Priority 1). When dew explains it, the fog check runs next.
 
 ### Dawn/Twilight Handling
 
@@ -538,8 +512,6 @@ The system includes special logic to prevent false fog detection during sunrise/
 - **Normal Behavior**: High humidity (even 99%) during dawn is common due to overnight cooling
 - **True Fog**: Only detected if solar radiation is severely suppressed (<15 W/m²) with extreme conditions
 - **Example**: Solar radiation of 22 W/m² at solar elevation 3.7° indicates clear dawn, not fog, even with 99% humidity
-
-This prevents false precipitation alerts when fog causes the moisture sensor to read "wet".
 
 ## Visibility Estimation Algorithm
 
@@ -731,34 +703,14 @@ solar_constant_variation = 1 + 0.033 × cos(2π × (day_of_year - 4) / 365.25)
 - **Day 186 (July 4)**: Farthest from sun (-3.3% solar constant)
 - **Base solar constant**: 1366 W/m² at 1 AU (Earth-Sun distance)
 
-**Air Mass Correction (Atmospheric Path Length):**
-
-Uses the Gueymard 2003 formula for accurate air mass calculation at all solar elevations:
+**Clear-Sky Radiation (Haurwitz 1945):**
 
 ```
-AM = (1.002432 × cos²(Z) + 0.148386 × cos(Z) + 0.0096467) /
-     (cos³(Z) + 0.149864 × cos²(Z) + 0.0102963 × cos(Z) + 0.000303978)
+clear_sky_max = zenith_max_radiation × solar_constant_variation ×
+                sin(e) × exp(0.057 × (1 - 1 / sin(e)))
 ```
 
-Where Z is the zenith angle (90° - solar_elevation). This provides improved accuracy for low sun angles and all atmospheric conditions.
-
-**Atmospheric Extinction (Rayleigh Scattering, Ozone, Water Vapor):**
-
-```
-rayleigh_extinction = exp(-0.1 × air_mass)      # Rayleigh scattering
-ozone_extinction = exp(-0.02 × air_mass)        # Ozone absorption
-water_vapor_extinction = exp(-0.05 × air_mass)  # Water vapor absorption
-aerosol_extinction = exp(-0.1 × air_mass)       # Aerosol scattering (clear sky)
-
-atmospheric_transmission = rayleigh × ozone × water_vapor × aerosol
-```
-
-**Theoretical Clear-Sky Irradiance:**
-
-```
-theoretical_irradiance = base_solar_constant × solar_constant_variation ×
-                        atmospheric_transmission × sin(solar_elevation)
-```
+where `e` is the solar elevation. The shape equals 1 at zenith, so `zenith_max_radiation` is the clear-sky reading with the sun overhead.
 
 **Local Calibration and Seasonal Impact:**
 
@@ -769,12 +721,12 @@ calibrated_max_radiation = zenith_max_radiation × solar_constant_variation ×
                           astronomical_scaling
 ```
 
-Where `zenith_max_radiation` is user-configurable (800-2000 W/m² range), and `astronomical_scaling` is based on solar elevation and atmospheric transmission.
+Where `zenith_max_radiation` is user-configurable and `astronomical_scaling` is the clear-sky shape above. **Most sensors should stay near 1000 W/m².** Raise it only if the log suggests it on clear days; that hint is given only with the sun at least 30° up.
 
 **Seasonal Radiation Variations:**
 
-- **Winter (Jan 4)**: ~626 W/m² maximum at 60° elevation
-- **Summer (Jul 4)**: ~586 W/m² maximum at 60° elevation
+- **January 4**: ~887 W/m² maximum at 60° elevation
+- **July 4**: ~830 W/m² maximum at 60° elevation
 - **Spring/Fall**: Intermediate values based on Earth-Sun distance
 
 **Impact on Cloud Cover Detection:**
@@ -863,28 +815,14 @@ solar_constant_variation = 1 + 0.033 × cos(2π × (day_of_year - 4) / 365.25)
 - **January 4**: +3.3% (closest to sun)
 - **July 4**: -3.3% (farthest from sun)
 
-**Air Mass Correction (Gueymard 2003 Formula):**
+**Clear-Sky Radiation (Haurwitz 1945):**
 
 ```
-AM = (1.002432 × cos²(Z) + 0.148386 × cos(Z) + 0.0096467) /
-     (cos³(Z) + 0.149864 × cos²(Z) + 0.0102963 × cos(Z) + 0.000303978)
+clear_sky_max = zenith_max_radiation × solar_constant_variation ×
+                sin(e) × exp(0.057 × (1 - 1 / sin(e)))
 ```
 
-Where Z is the zenith angle (90° - solar_elevation), providing superior accuracy at low solar elevations.
-
-**Atmospheric Extinction:**
-
-```
-atmospheric_transmission = rayleigh_extinction × ozone_extinction ×
-                          water_vapor_extinction × aerosol_extinction
-```
-
-**Final Theoretical Irradiance:**
-
-```
-theoretical_irradiance = base_solar_constant × solar_constant_variation ×
-                        atmospheric_transmission × sin(solar_elevation)
-```
+where `e` is the solar elevation. The shape equals 1 at zenith, so `zenith_max_radiation` is the clear-sky reading with the sun overhead.
 
 ### Intelligent Fallback Logic
 
@@ -926,9 +864,9 @@ theoretical_irradiance = base_solar_constant × solar_constant_variation ×
 
 **Scientific Validation:**
 
-- Uses established astronomical formulas (Kasten-Young air mass)
+- Uses established astronomical formulas (Haurwitz clear-sky model)
 - Accounts for Earth's elliptical orbit and seasonal solar constant variations
-- Incorporates atmospheric extinction from Rayleigh scattering, ozone, and water vapor
+- Dims the clear-sky maximum toward the horizon with the Haurwitz (1945) model
 - Provides meteorologically accurate cloud cover percentages
 
 ### Technical Implementation

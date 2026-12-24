@@ -76,6 +76,7 @@ from .weather_utils import (
     calculate_apparent_temperature,
     convert_altitude_to_meters,
     convert_ms_to_mph,
+    convert_precipitation_rate,
     convert_to_celsius,
     convert_to_fahrenheit,
     convert_to_hpa,
@@ -353,7 +354,11 @@ class WeatherDetector:
             KEY_VISIBILITY: self.analysis.estimate_visibility(
                 condition, self._prepare_analysis_sensor_data(sensor_data)
             ),
-            KEY_PRECIPITATION: sensor_data.get(KEY_RAIN_RATE),
+            # Always mm/h: the forecast works in mm and Home Assistant converts
+            # to the user's units.
+            KEY_PRECIPITATION: convert_precipitation_rate(
+                sensor_data.get(KEY_RAIN_RATE), sensor_data.get(KEY_RAIN_RATE_UNIT)
+            ),
             KEY_DEWPOINT: self._convert_temperature(
                 dewpoint_value, dewpoint_unit
             ),  # Use sensor's unit or "F" for calculated values
@@ -371,17 +376,6 @@ class WeatherDetector:
             history = self._sensor_history["cloud_cover"]
             if history:
                 weather_data[KEY_CLOUD_COVERAGE] = history[-1]["value"]
-
-        # Set precipitation_unit based on rain_rate_unit, mapping rate units
-        # to distance units
-        rain_rate_unit = sensor_data.get("rain_rate_unit")
-        if rain_rate_unit:
-            rain_rate_unit_lower = rain_rate_unit.lower()
-            if rain_rate_unit_lower in ["mm/h", "mm/hr", "mmh"]:
-                weather_data["precipitation_unit"] = "mm"
-            elif rain_rate_unit_lower in ["in/h", "inch/h", "inh", "inches/h"]:
-                weather_data["precipitation_unit"] = "in"
-            # Add more mappings if needed for other rate units
 
         # Remove None values
         weather_data = {k: v for k, v in weather_data.items() if v is not None}

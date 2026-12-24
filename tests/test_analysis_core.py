@@ -787,3 +787,70 @@ class TestNightSky:
         self, core, humidity, pressure, expected
     ):
         assert self._night(core, humidity=humidity, pressure=pressure) == expected
+
+
+class TestWetSensorAndStorms:
+    """Light drizzle counts as rain; wind and pressure alone are not lightning."""
+
+    @pytest.fixture
+    def core(self):
+        trends = TrendsAnalyzer({})
+        return WeatherConditionAnalyzer(
+            AtmosphericAnalyzer({}, trends), SolarAnalyzer({}), trends
+        )
+
+    @staticmethod
+    def _condition(core, **overrides):
+        return core.determine_condition(
+            {
+                "outdoor_temp": 60.0,
+                "humidity": 80.0,
+                "pressure": 29.9,
+                "wind_speed": 6.0,
+                "wind_gust": 9.0,
+                "rain_rate": 0.0,
+                "rain_state": "dry",
+                "solar_radiation": 80.0,
+                "solar_elevation": 40.0,
+                **overrides,
+            },
+            0.0,
+        )
+
+    def test_wet_with_zero_rate_is_rain(self, core):
+        assert self._condition(core, rain_state="wet") == ATTR_CONDITION_RAINY
+        assert self._condition(core, rain_state="dry") != ATTR_CONDITION_RAINY
+
+    @pytest.mark.parametrize(
+        "explanation",
+        [
+            {"wind_speed": 1.0, "humidity": 90.0},  # dew on a calm, humid night
+            {"solar_radiation": 600.0},  # drying in the sun after a shower
+        ],
+    )
+    def test_dew_and_leftover_water_are_not_rain(self, core, explanation):
+        assert (
+            self._condition(core, rain_state="wet", **explanation)
+            != ATTR_CONDITION_RAINY
+        )
+
+    def test_deep_low_with_light_rain_is_not_a_thunderstorm(self, core):
+        assert (
+            self._condition(core, pressure=29.0, rain_rate=0.03) == ATTR_CONDITION_RAINY
+        )
+
+    def test_violent_gusts_are_windy_not_lightning(self, core):
+        assert self._condition(core, wind_gust=45.0) == ATTR_CONDITION_WINDY
+
+    def test_quiet_lightning_sensor_overrules_the_storm_guess(self, core):
+        storm = {
+            "pressure": 29.3,
+            "wind_speed": 25.0,
+            "wind_gust": 45.0,
+            "rain_rate": 0.15,
+        }
+        assert self._condition(core, **storm) == ATTR_CONDITION_LIGHTNING_RAINY
+        assert (
+            self._condition(core, **storm, lightning_count=0, lightning_distance=10.0)
+            == ATTR_CONDITION_RAINY
+        )

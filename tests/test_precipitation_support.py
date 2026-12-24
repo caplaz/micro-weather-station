@@ -86,10 +86,8 @@ class TestPrecipitationSupport:
         # Get weather data
         weather_data = detector.get_weather_data()
 
-        # Verify precipitation is included (no conversion, returns raw sensor value)
-        assert "precipitation" in weather_data
-        assert weather_data["precipitation"] == 0.1  # Raw sensor value in in/h
-        assert weather_data.get("precipitation_unit") == "in"
+        # The forecast works in mm, so the rate is converted to mm/h
+        assert weather_data["precipitation"] == 2.5
 
     def test_weather_data_no_precipitation_sensor(self):
         """Test that weather data handles missing precipitation sensor gracefully."""

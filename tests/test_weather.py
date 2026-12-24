@@ -334,20 +334,11 @@ class TestMicroWeatherEntity:
         coordinator.data = {KEY_PRECIPITATION: 2.5}
         assert weather_entity.native_precipitation == 2.5
 
-    def test_native_precipitation_unit_no_data(self, weather_entity, coordinator):
-        """Test precipitation unit property when no data."""
-        coordinator.data = None
-        assert weather_entity.native_precipitation_unit is None
-
-    def test_native_precipitation_unit_with_data(self, weather_entity, coordinator):
-        """Test precipitation unit property with data."""
-        coordinator.data = {"precipitation_unit": "mm/h"}
-        assert weather_entity.native_precipitation_unit == "mm/h"
-
-    def test_native_precipitation_unit_none_value(self, weather_entity, coordinator):
-        """Test precipitation unit property when unit is None."""
-        coordinator.data = {"precipitation_unit": None}
-        assert weather_entity.native_precipitation_unit is None
+    def test_precipitation_is_always_in_millimetres(self, weather_entity, coordinator):
+        """Home Assistant converts from mm, whatever unit the rain sensor uses."""
+        for data in (None, {}, {"precipitation": 2.5}):
+            coordinator.data = data
+            assert weather_entity.native_precipitation_unit == "mm"
 
     def test_native_apparent_temperature_no_data(self, weather_entity, coordinator):
         """Test apparent temperature property when no data."""
@@ -509,14 +500,13 @@ class TestMicroWeatherEntity:
     async def test_async_forecast_hourly_with_imperial_precipitation(
         self, weather_entity, coordinator
     ):
-        """Test hourly forecast with imperial precipitation units."""
+        """Test hourly thunderstorm rain amounts."""
         coordinator.data = {
             "temperature": 18.0,
             "condition": ATTR_CONDITION_LIGHTNING_RAINY,
             "humidity": 80,
             "wind_speed": 8.0,
-            "precipitation": 0.1,  # 0.1 in/h
-            "precipitation_unit": "in/h",
+            "precipitation": 2.5,
         }
 
         result = await weather_entity.async_forecast_hourly()
@@ -524,14 +514,12 @@ class TestMicroWeatherEntity:
         assert result is not None
         assert len(result) == 24
 
-        # Check that precipitation values are reasonable for imperial units
         lightning_forecasts = [
             f for f in result if f["condition"] == ATTR_CONDITION_LIGHTNING_RAINY
         ]
         if lightning_forecasts:
-            # Lightning-rainy base precipitation is 15mm ≈ 0.59in, with modifiers can range widely
             precip = lightning_forecasts[0]["native_precipitation"]
-            assert 0.1 <= precip <= 3.0  # Reasonable range for thunderstorms in inches
+            assert 0.1 <= precip <= 5.0  # mm in the first hour
 
     async def test_async_forecast_hourly_nighttime_conditions(
         self, weather_entity, coordinator
@@ -1727,7 +1715,6 @@ class TestMicroWeatherEntity:
         assert weather_entity.wind_bearing is None
         assert weather_entity.native_visibility is None
         assert weather_entity.native_precipitation is None
-        assert weather_entity.native_precipitation_unit is None
 
     def test_weather_properties_with_none_values(self, weather_entity, coordinator):
         """Test weather entity properties when sensors return None values."""
@@ -1740,7 +1727,6 @@ class TestMicroWeatherEntity:
             "wind_direction": None,
             "visibility": None,
             "precipitation": None,
-            "precipitation_unit": None,
         }
 
         # All properties should return None when sensors return None
@@ -1752,7 +1738,6 @@ class TestMicroWeatherEntity:
         assert weather_entity.wind_bearing is None
         assert weather_entity.native_visibility is None
         assert weather_entity.native_precipitation is None
-        assert weather_entity.native_precipitation_unit is None
 
     def test_weather_properties_with_empty_data(self, weather_entity, coordinator):
         """Test weather entity properties when coordinator data is empty."""
@@ -1767,7 +1752,6 @@ class TestMicroWeatherEntity:
         assert weather_entity.wind_bearing is None
         assert weather_entity.native_visibility is None
         assert weather_entity.native_precipitation is None
-        assert weather_entity.native_precipitation_unit is None
 
     def test_weather_properties_with_no_data(self, weather_entity, coordinator):
         """Test weather entity properties when coordinator data is None."""
@@ -1782,7 +1766,6 @@ class TestMicroWeatherEntity:
         assert weather_entity.wind_bearing is None
         assert weather_entity.native_visibility is None
         assert weather_entity.native_precipitation is None
-        assert weather_entity.native_precipitation_unit is None
 
     async def test_daily_forecast_with_missing_data(self, weather_entity, coordinator):
         """Test daily forecast when forecast data is missing or incomplete."""

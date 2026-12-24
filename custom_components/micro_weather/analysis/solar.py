@@ -62,8 +62,7 @@ class SolarAnalyzer:
 
         Uses advanced astronomical calculations:
         - Solar constant variation throughout the year
-        - Air mass correction for atmospheric path length
-        - Atmospheric extinction (Rayleigh scattering, ozone)
+        - Haurwitz clear-sky model for the dimming at low sun
         - Elevation-based scaling
         - Pressure trend integration
 
@@ -214,7 +213,15 @@ class SolarAnalyzer:
             and (avg_solar_radiation - max_solar_radiation)
             > SolarAnalysisConstants.CLEAR_SKY_EXCESS_THRESHOLD_ABS
         ):
-            _LOGGER.warning(
+            # Only suggest recalibrating when the sun is high enough for the
+            # reading to say something about the zenith value.
+            log = (
+                _LOGGER.warning
+                if solar_elevation
+                >= SolarAnalysisConstants.CALIBRATION_HINT_MIN_ELEVATION
+                else _LOGGER.debug
+            )
+            log(
                 "Solar radiation (%.1f W/m²) exceeds clear-sky max (%.1f W/m²). "
                 "Consider increasing zenith_max_radiation from %.1f W/m².",
                 avg_solar_radiation,
@@ -328,29 +335,12 @@ class SolarAnalyzer:
             * math.cos(2 * math.pi * (day_of_year - 4) / 365.25)
         )
 
-        # Calculate air mass and atmospheric transmission
-        air_mass = self._calculate_air_mass(solar_elevation)
-
-        # Atmospheric extinction, normalized to air mass 1. The calibration
-        # value zenith_max_radiation is what the sensor reads at zenith on a
-        # clear day — i.e. it already includes one air mass of extinction.
-        # Applying exp(k*AM) on top of it attenuates the atmosphere twice
-        # (predicting ~467 W/m² at 45° where real clear-sky GHI is ~650),
-        # which made clear days read as "sensor exceeds model". Only the
-        # extinction relative to AM=1, exp(k*(AM-1)), belongs here.
-        total_extinction_coefficient = (
-            SolarPhysicsConstants.EXTINCTION_RAYLEIGH
-            + SolarPhysicsConstants.EXTINCTION_OZONE
-            + SolarPhysicsConstants.EXTINCTION_WATER
-            + SolarPhysicsConstants.EXTINCTION_AEROSOL
-        )
-        atmospheric_transmission = math.exp(
-            total_extinction_coefficient * (air_mass - 1.0)
-        )
-
-        # Calculate astronomical scaling
-        astronomical_scaling = atmospheric_transmission * math.sin(
-            math.radians(solar_elevation)
+        # Haurwitz (1945) clear-sky shape: sin(e) * exp(-0.057 / sin(e)),
+        # scaled to 1 at zenith because zenith_max_radiation is what the
+        # sensor reads there on a clear day.
+        sin_elevation = math.sin(math.radians(solar_elevation))
+        astronomical_scaling = sin_elevation * math.exp(
+            SolarPhysicsConstants.HAURWITZ_EXTINCTION * (1.0 - 1.0 / sin_elevation)
         )
 
         # Apply calibration
@@ -367,11 +357,10 @@ class SolarAnalyzer:
         )
 
         _LOGGER.debug(
-            "Clear-sky max: %.1f W/m² (elevation: %.1f°, air_mass: %.3f, "
+            "Clear-sky max: %.1f W/m² (elevation: %.1f°, "
             "zenith_max: %.1f, scaling: %.3f)",
             calibrated_max_radiation,
             solar_elevation,
-            air_mass,
             self.zenith_max_radiation,
             astronomical_scaling,
         )

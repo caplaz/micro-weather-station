@@ -729,7 +729,7 @@ class DailyForecastGenerator:
             sensor_data: Current sensor data
 
         Returns:
-            float: Forecasted precipitation in mm (or inches based on sensor units)
+            float: Forecasted precipitation in mm
         """
         # Get base precipitation by condition
         precipitation = self._get_base_precipitation_by_condition(condition)
@@ -791,15 +791,6 @@ class DailyForecastGenerator:
         # Distance dampening - less confident about distant precipitation
         distance_factor = max(0.3, 1.0 - (day_idx * 0.15))
         precipitation *= distance_factor
-
-        # Convert to sensor units if needed
-        rain_rate_unit = sensor_data.get("rain_rate_unit")
-        if (
-            rain_rate_unit
-            and isinstance(rain_rate_unit, str)
-            and any(unit in rain_rate_unit.lower() for unit in ["in", "inch", "inches"])
-        ):
-            precipitation /= PrecipitationConstants.MM_TO_INCHES
 
         return round(max(0.0, precipitation), 2)
 
