@@ -47,7 +47,11 @@ from ..meteorological_constants import (
     WindAdjustmentConstants,
 )
 from ..weather_utils import convert_to_kmh, is_forecast_hour_daytime
-from .evolution import apply_confidence_clamping, find_lifecycle_phase
+from .evolution import (
+    PRECIPITATION_CONDITIONS,
+    apply_confidence_clamping,
+    find_lifecycle_phase,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -175,9 +179,11 @@ class DailyForecastGenerator:
                         forecast_temp or ForecastConstants.DEFAULT_TEMPERATURE, 1
                     ),
                     "templow": round(
-                        (forecast_temp or ForecastConstants.DEFAULT_TEMPERATURE)
-                        - self._calculate_temperature_range(
-                            forecast_condition, meteorological_state
+                        self._forecast_daily_low(
+                            forecast_temp or ForecastConstants.DEFAULT_TEMPERATURE,
+                            current_temp,
+                            forecast_condition,
+                            meteorological_state,
                         ),
                         1,
                     ),
@@ -233,13 +239,8 @@ class DailyForecastGenerator:
         if not isinstance(temp_trend_per_hour, (int, float)):
             temp_trend_per_hour = 0.0
 
-        # Get historical volatility for natural variation
-        temp_volatility = temp_pattern.get("volatility", 3.0)
-        if not isinstance(temp_volatility, (int, float)):
-            temp_volatility = 3.0
-
-        # The daily forecast value represents the day's HIGH (templow is
-        # derived from it). Anchor it on the diurnal peak, NOT on a linear
+        # The daily forecast value represents the day's HIGH (templow comes
+        # from _forecast_daily_low). Anchor it on the diurnal peak, NOT on a linear
         # extrapolation of the sub-diurnal temperature slope.
         #
         # The 24h regression slope (temp_trend_per_hour) is dominated by the
@@ -265,17 +266,6 @@ class DailyForecastGenerator:
         # Seasonal adjustment (warming in spring, cooling in fall)
         seasonal_adjustment = self._calculate_seasonal_temperature_adjustment(day_idx)
         forecast_temp += seasonal_adjustment
-
-        # Natural day-to-day variation based on historical volatility
-        # Use the observed temperature variability to create realistic daily swings
-        # The pattern oscillates around the trend using volatility as amplitude
-        # Day 0: baseline, Day 1-4: oscillate based on volatility
-        variation_amplitude = min(temp_volatility, 5.0)  # Cap at 5°F variation
-        # Create oscillating pattern: 0, +amp*0.6, -amp*0.4, +amp*0.8, -amp*0.3
-        # This mimics real weather's tendency to warm/cool in waves
-        variation_pattern = [0.0, 0.6, -0.4, 0.8, -0.3]
-        day_variation = variation_amplitude * variation_pattern[day_idx]
-        forecast_temp += day_variation
 
         # Clamp unreasonable extrapolations for days 1–4 around the diurnal
         # high anchor (not the current reading, which may be a cool morning
@@ -440,6 +430,14 @@ class DailyForecastGenerator:
             )
 
         condition = apply_confidence_clamping(phase.condition, phase.confidence)
+        # Today's row summarises the whole day, so rain or snow falling right
+        # now belongs in it even if the day is expected to dry out.
+        if (
+            day_idx == 0
+            and current_condition in PRECIPITATION_CONDITIONS
+            and condition not in PRECIPITATION_CONDITIONS
+        ):
+            condition = current_condition
         return self._apply_storm_probability_overrides(
             condition, day_idx, meteorological_state
         )
@@ -979,6 +977,53 @@ class DailyForecastGenerator:
                 min(ForecastConstants.MAX_HUMIDITY, round(forecast_humidity)),
             )
         )
+
+    # Hours of history needed before the observed minimum can be trusted to
+    # include the overnight low.
+    MIN_LOW_HISTORY_HOURS = 18.0
+
+    def _forecast_daily_low(
+        self,
+        high_temp: float,
+        current_temp: float,
+        condition: str,
+        meteorological_state: Dict[str, Any],
+    ) -> float:
+        """Forecast the daily low (°F) from the observed 24h minimum.
+
+        The last observed low is a far better predictor of the next lows than
+        the high minus a typical range. The range estimate is only used while
+        there is too little history to have seen a full night.
+
+        Args:
+            high_temp: Forecast high in °F
+            current_temp: Current temperature in °F
+            condition: Forecasted weather condition
+            meteorological_state: Meteorological state analysis
+
+        Returns:
+            float: Forecast low in °F, always below the high
+        """
+        estimated_low = high_temp - self._calculate_temperature_range(
+            condition, meteorological_state
+        )
+        temp_trends = meteorological_state.get("temp_trends", {})
+        observed_min = temp_trends.get("min")
+        if not isinstance(observed_min, (int, float)):
+            return estimated_low
+
+        low = observed_min
+        if isinstance(current_temp, (int, float)):
+            low = min(low, current_temp)
+
+        span_hours = temp_trends.get("span_hours", 0.0)
+        if (
+            not isinstance(span_hours, (int, float))
+            or span_hours < self.MIN_LOW_HISTORY_HOURS
+        ):
+            low = min(low, estimated_low)
+
+        return min(low, high_temp - ForecastConstants.MIN_TEMP_RANGE)
 
     def _calculate_temperature_range(
         self, condition: str, meteorological_state: Dict[str, Any]

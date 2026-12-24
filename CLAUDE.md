@@ -34,7 +34,7 @@ The integration lives entirely in `custom_components/micro_weather/`. It reads H
 HA sensor entities (15 configurable inputs)
     ↓
 WeatherDetector.get_weather_data()          ← orchestrator in weather_detector.py
-    ├─ TrendsAnalyzer                       ← stores 48h of readings (192-entry deque)
+    ├─ TrendsAnalyzer                       ← stores 48h of readings (576 at 5 min; 192 minimum)
     ├─ AtmosphericAnalyzer                  ← pressure correction, fog scoring
     ├─ SolarAnalyzer                        ← cloud cover from solar radiation vs. clear-sky model
     └─ WeatherConditionAnalyzer             ← 7-priority condition determination (see below)
@@ -90,6 +90,6 @@ Read these before modifying analyzer logic or threshold values.
 ### Testing notes
 
 - All tests are `async`; `asyncio_mode=auto` is set in `pyproject.toml` — no `@pytest.mark.asyncio` needed.
-- CI only runs `test_weather_detector.py` and `test_validation.py` (full config_flow tests require a heavier HA setup).
+- CI runs everything except `test_config_flow.py` (it requires a heavier HA setup).
 - `conftest.py` provides `mock_config_entry`, `mock_sensor_data` (imperial units: °F/inHg/mph), and `mock_hass` fixtures.
 - Only `outdoor_temperature` sensor is required; all others are optional with graceful degradation.

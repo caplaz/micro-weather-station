@@ -16,7 +16,7 @@ from homeassistant.const import (
     UnitOfSpeed,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -149,6 +149,14 @@ class MicroWeatherEntity(CoordinatorEntity, WeatherEntity):
         # Request refresh if we don't have data yet
         if not self.coordinator.data:
             await self.coordinator.async_request_refresh()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Write the new state and push fresh forecasts to subscribers."""
+        super()._handle_coordinator_update()
+        self._config_entry.async_create_task(
+            self.hass, self.async_update_listeners(None)
+        )
 
     @property
     def available(self) -> bool:

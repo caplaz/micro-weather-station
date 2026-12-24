@@ -4,9 +4,11 @@ This module contains the main weather condition determination logic,
 simplified and focused on clarity and maintainability.
 """
 
+from collections import deque
+from datetime import datetime, timedelta
 import logging
 import math
-from typing import Any, Dict, Optional
+from typing import Any, Deque, Dict, Optional, Tuple
 
 from homeassistant.components.weather import (
     ATTR_CONDITION_CLEAR_NIGHT,
@@ -70,6 +72,9 @@ class WeatherConditionAnalyzer:
         self.atmospheric = atmospheric_analyzer
         self.solar = solar_analyzer
         self.trends = trends_analyzer
+        # Daytime (timestamp, cloud cover %) samples used to estimate the sky
+        # after dark, when there is no sunlight left to measure.
+        self._daytime_cloud: Deque[Tuple[datetime, float]] = deque()
 
     def determine_condition(
         self,
@@ -100,6 +105,9 @@ class WeatherConditionAnalyzer:
 
         # Priority 1: Active precipitation
         if condition := self._check_precipitation(sensors, params):
+            # Raining means overcast; without this a wet afternoon would leave
+            # only the morning's sky to carry into the night.
+            self._remember_daytime_cloud(sensors["solar_elevation"], 100.0)
             return condition
 
         # Priority 2: Fog conditions
@@ -284,8 +292,6 @@ class WeatherConditionAnalyzer:
         # Check if the last strike is recent enough
         if lightning_time is not None:
             try:
-                from datetime import datetime
-
                 # Handle both datetime objects (after Ecowitt/ha-ecowitt-iot#59)
                 # and raw date strings (e.g. "04/05/2026 22:14:55")
                 if isinstance(lightning_time, datetime):
@@ -575,8 +581,6 @@ class WeatherConditionAnalyzer:
         # This gate must not apply through the night: clear day + clear
         # night + radiative cooling is the classic radiation-fog setup, and
         # pre-dawn is exactly when that fog peaks.
-        from datetime import datetime
-
         was_clear_day = self._was_recent_day_clear()
         is_early_evening = 18 <= datetime.now().hour < 24
         if was_clear_day and not params["is_daytime"] and is_early_evening:
@@ -628,8 +632,6 @@ class WeatherConditionAnalyzer:
                 return False
 
             # Look at conditions from the last 12 hours
-            from datetime import datetime, timedelta
-
             cutoff_time = datetime.now() - timedelta(hours=12)
 
             # Filter to daytime clear conditions (sunny, partlycloudy with low cloud cover)
@@ -770,6 +772,8 @@ class WeatherConditionAnalyzer:
             pressure_trends,
         )
 
+        self._remember_daytime_cloud(sensors["solar_elevation"], cloud_cover)
+
         # Log the cloud cover analysis for debugging
         _LOGGER.debug(
             "Cloud cover analysis: %.1f%% (radiation=%.1f W/m², lux=%.0f, "
@@ -886,10 +890,9 @@ class WeatherConditionAnalyzer:
     ) -> str:
         """Determine nighttime condition based on atmospheric data.
 
-        Estimates nighttime conditions using pressure, humidity, wind,
-        and atmospheric stability indicators since solar data is not
-        available. Distinguishes between clear-night, partly cloudy,
-        and cloudy conditions.
+        Station sensors cannot see the sky after dark, so the best available
+        estimate is that the late-afternoon sky persists. Humidity and
+        pressure are only used when there is no recent daytime reading.
 
         Args:
             sensors: Dictionary of sensor values
@@ -898,52 +901,63 @@ class WeatherConditionAnalyzer:
         Returns:
             Nighttime weather condition string (clear-night, partlycloudy, cloudy)
         """
+        evening_cloud = self._evening_cloud_cover()
+        if evening_cloud is not None:
+            if evening_cloud <= self.EVENING_CLOUD_CLEAR:
+                return ATTR_CONDITION_CLEAR_NIGHT
+            if evening_cloud <= self.EVENING_CLOUD_PARTLY:
+                return ATTR_CONDITION_PARTLYCLOUDY
+            return ATTR_CONDITION_CLOUDY
+
+        # No usable daytime sky: fall back to a coarse humidity/pressure guess
         humidity = sensors["humidity"]
-        pressure = params["adjusted_pressure"]
-        thresholds = params["pressure_thresholds"]
-        wind_speed = sensors["wind_speed"]
-        gust_factor = params["gust_factor"]
-
-        # Most specific: Combined conditions
-        if (
-            pressure < thresholds["low"]
-            and humidity > TemperatureThresholds.HUMIDITY_HIGH
-            and wind_speed < 3
-        ):
+        is_low_pressure = (
+            params["adjusted_pressure"] < params["pressure_thresholds"]["low"]
+        )
+        if humidity > self.NIGHT_CLOUDY_MIN_HUMIDITY:
             return ATTR_CONDITION_CLOUDY
-
-        # Clear night conditions
-        if (
-            pressure > thresholds["very_high"]
-            and wind_speed < WindThresholds.CALM
-            and humidity < TemperatureThresholds.HUMIDITY_MODERATE_HIGH
-        ):
+        max_clear_humidity = (
+            self.NIGHT_CLEAR_MAX_HUMIDITY_LOW_PRESSURE
+            if is_low_pressure
+            else self.NIGHT_CLEAR_MAX_HUMIDITY
+        )
+        if humidity < max_clear_humidity:
             return ATTR_CONDITION_CLEAR_NIGHT
-        elif (
-            pressure > thresholds["high"]
-            and gust_factor <= WindThresholds.GUST_FACTOR_MODERATE
-            and humidity < 80
-        ):
-            return ATTR_CONDITION_CLEAR_NIGHT
-        elif pressure < thresholds["low"] and humidity < 65:
-            return ATTR_CONDITION_CLEAR_NIGHT
-
-        # Partly cloudy night
-        if (
-            thresholds["normal_low"] <= pressure <= thresholds["normal_high"]
-            and WindThresholds.CALM <= wind_speed < WindThresholds.LIGHT_BREEZE
-            and humidity < 85
-        ):
-            return ATTR_CONDITION_PARTLYCLOUDY
-        elif pressure < thresholds["low"] and humidity < 90:
-            return ATTR_CONDITION_PARTLYCLOUDY
-
-        # Cloudy night
-        if humidity > 90:
-            return ATTR_CONDITION_CLOUDY
-
-        # Default night condition
         return ATTR_CONDITION_PARTLYCLOUDY
+
+    # Below this elevation the clear-sky model is too rough to judge cloud.
+    MIN_RELIABLE_ELEVATION = 10.0
+    EVENING_CLOUD_WINDOW = timedelta(hours=3)
+    # Long enough to cover a winter night at mid latitudes.
+    EVENING_CLOUD_MAX_AGE = timedelta(hours=16)
+    # Cloud cover here is lost sunlight, which badly understates broken cloud:
+    # 12% lost is about half the sky covered and 25% about 70% (Kasten-Czeplak).
+    # The daytime thresholds would call most cloudy nights clear.
+    EVENING_CLOUD_CLEAR = 12.0
+    EVENING_CLOUD_PARTLY = 25.0
+    NIGHT_CLOUDY_MIN_HUMIDITY = 90.0
+    NIGHT_CLEAR_MAX_HUMIDITY = 75.0
+    NIGHT_CLEAR_MAX_HUMIDITY_LOW_PRESSURE = 60.0
+
+    def _remember_daytime_cloud(
+        self, solar_elevation: Optional[float], cloud_cover: float
+    ) -> None:
+        """Store a daytime cloud cover sample taken with the sun well up."""
+        if solar_elevation is None or solar_elevation < self.MIN_RELIABLE_ELEVATION:
+            return
+        now = datetime.now()
+        self._daytime_cloud.append((now, cloud_cover))
+        while self._daytime_cloud[0][0] < now - self.EVENING_CLOUD_WINDOW:
+            self._daytime_cloud.popleft()
+
+    def _evening_cloud_cover(self) -> Optional[float]:
+        """Return mean cloud cover (%) from the end of the last day, if recent."""
+        if (
+            not self._daytime_cloud
+            or datetime.now() - self._daytime_cloud[-1][0] > self.EVENING_CLOUD_MAX_AGE
+        ):
+            return None
+        return sum(cover for _, cover in self._daytime_cloud) / len(self._daytime_cloud)
 
     def calculate_dewpoint(self, temp_f: float, humidity: Optional[float]) -> float:
         """Calculate dewpoint using Magnus formula.

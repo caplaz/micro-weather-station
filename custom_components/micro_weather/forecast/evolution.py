@@ -11,17 +11,23 @@ Key improvements:
 - Transition probabilities reflect actual atmospheric stability
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import logging
 from typing import Any, Dict, List, Optional
 
 from homeassistant.components.weather import (
     ATTR_CONDITION_CLOUDY,
+    ATTR_CONDITION_FOG,
+    ATTR_CONDITION_LIGHTNING,
     ATTR_CONDITION_LIGHTNING_RAINY,
     ATTR_CONDITION_PARTLYCLOUDY,
     ATTR_CONDITION_POURING,
     ATTR_CONDITION_RAINY,
+    ATTR_CONDITION_SNOWY,
+    ATTR_CONDITION_SNOWY_RAINY,
     ATTR_CONDITION_SUNNY,
+    ATTR_CONDITION_WINDY,
+    ATTR_CONDITION_WINDY_VARIANT,
 )
 
 from ..meteorological_constants import DiurnalPatternConstants, EvolutionConstants
@@ -30,6 +36,26 @@ _LOGGER = logging.getLogger(__name__)
 
 # Type alias
 EvolutionModel = Dict[str, Any]
+
+PRECIPITATION_CONDITIONS = frozenset(
+    {
+        ATTR_CONDITION_LIGHTNING_RAINY,
+        ATTR_CONDITION_POURING,
+        ATTR_CONDITION_RAINY,
+        ATTR_CONDITION_SNOWY,
+        ATTR_CONDITION_SNOWY_RAINY,
+    }
+)
+
+# Conditions that last hours, not days, so they must not be persisted across
+# the whole forecast.
+TRANSIENT_CONDITIONS = PRECIPITATION_CONDITIONS | {
+    ATTR_CONDITION_FOG,
+    ATTR_CONDITION_LIGHTNING,
+    ATTR_CONDITION_WINDY,
+    ATTR_CONDITION_WINDY_VARIANT,
+}
+TRANSIENT_HOLD_HOURS = 3.0
 
 
 @dataclass
@@ -477,6 +503,11 @@ class EvolutionModeler:
 
         total_hours = 120.0
 
+        if current_condition in TRANSIENT_CONDITIONS:
+            return self._compute_transient_lifecycle(
+                trend, acceleration, storm_prob, current_condition, total_hours
+            )
+
         if abs(trend) < PressureTrendConstants.STABLE_THRESHOLD:
             return [
                 LifecyclePhase(
@@ -495,6 +526,46 @@ class EvolutionModeler:
         return self._compute_improving_lifecycle(
             trend, acceleration, storm_prob, total_hours
         )
+
+    def _compute_transient_lifecycle(
+        self,
+        trend: float,
+        acceleration: float,
+        storm_prob: float,
+        current_condition: str,
+        total_hours: float,
+    ) -> List[LifecyclePhase]:
+        """Hold a short-lived condition briefly, then follow the outlook.
+
+        With an active pressure trend the outlook is the usual falling or
+        rising lifecycle. With steady pressure, rain leaves cloud behind for
+        the rest of the first day before it breaks up.
+        """
+        # Reuse the trend lifecycles by asking for the outlook as if the
+        # short-lived condition had already ended.
+        settled = (
+            ATTR_CONDITION_CLOUDY
+            if current_condition in PRECIPITATION_CONDITIONS
+            else ATTR_CONDITION_PARTLYCLOUDY
+        )
+        outlook = self.compute_lifecycle(trend, acceleration, storm_prob, settled)
+        if len(outlook) == 1:  # steady pressure
+            outlook = [
+                LifecyclePhase("clearing", 0.0, 24.0, settled, 0.65),
+                LifecyclePhase(
+                    "stabilizing", 24.0, total_hours, ATTR_CONDITION_PARTLYCLOUDY, 0.45
+                ),
+            ]
+
+        phases = [
+            LifecyclePhase("current", 0.0, TRANSIENT_HOLD_HOURS, current_condition, 0.9)
+        ]
+        phases.extend(
+            replace(phase, start_hour=max(phase.start_hour, TRANSIENT_HOLD_HOURS))
+            for phase in outlook
+            if phase.end_hour > TRANSIENT_HOLD_HOURS
+        )
+        return phases
 
     def _compute_deteriorating_lifecycle(
         self,

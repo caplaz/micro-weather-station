@@ -2,6 +2,7 @@
 
 from homeassistant.components.weather import (
     ATTR_CONDITION_CLOUDY,
+    ATTR_CONDITION_FOG,
     ATTR_CONDITION_LIGHTNING_RAINY,
     ATTR_CONDITION_PARTLYCLOUDY,
     ATTR_CONDITION_POURING,
@@ -360,3 +361,28 @@ class TestPressureTrendUnitCoherence:
         )
         phase_names = [phase.name for phase in lifecycle]
         assert "frontal" in phase_names
+
+
+class TestTransientConditions:
+    """Rain and fog happening now must not fill the whole forecast."""
+
+    @pytest.mark.parametrize("condition", [ATTR_CONDITION_POURING, ATTR_CONDITION_FOG])
+    @pytest.mark.parametrize("trend", [0.0, -1.5, 1.5])
+    def test_current_condition_ends_after_a_few_hours(
+        self, evolution_modeler, condition, trend
+    ):
+        lifecycle = evolution_modeler.compute_lifecycle(trend, 0.0, 0.0, condition)
+
+        assert find_lifecycle_phase(lifecycle, 0.0).condition == condition
+        assert all(phase.condition != condition for phase in lifecycle[1:])
+        # Phases stay contiguous over the full five days
+        assert lifecycle[0].start_hour == 0.0
+        assert lifecycle[-1].end_hour == 120.0
+        for before, after in zip(lifecycle, lifecycle[1:]):
+            assert before.end_hour == after.start_hour
+
+    def test_steady_sunny_weather_still_persists(self, evolution_modeler):
+        lifecycle = evolution_modeler.compute_lifecycle(
+            0.0, 0.0, 0.0, ATTR_CONDITION_SUNNY
+        )
+        assert [phase.condition for phase in lifecycle] == [ATTR_CONDITION_SUNNY]

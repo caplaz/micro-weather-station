@@ -564,3 +564,33 @@ class TestHourlyForecastConditionLifecycle:
             self._make_micro(lifecycle),
         )
         assert result in [ATTR_CONDITION_CLOUDY, ATTR_CONDITION_PARTLYCLOUDY]
+
+
+class TestCurrentRainDecay:
+    """The rain rate measured now fades out instead of filling 24 hours."""
+
+    @staticmethod
+    def _precipitation(generator, hour_idx, condition, rate):
+        return generator._forecast_precipitation(
+            hour_idx, condition, {"pressure_analysis": {}}, {}, {"precipitation": rate}
+        )
+
+    def test_dry_hours_get_no_rain(self, hourly_forecast_generator):
+        for hour_idx in range(24):
+            for condition in (ATTR_CONDITION_SUNNY, ATTR_CONDITION_CLOUDY):
+                assert (
+                    self._precipitation(
+                        hourly_forecast_generator, hour_idx, condition, 8.0
+                    )
+                    == 0.0
+                )
+
+    def test_measured_rate_fades_to_the_condition_rate(self, hourly_forecast_generator):
+        def rain(hour_idx, rate):
+            return self._precipitation(
+                hourly_forecast_generator, hour_idx, ATTR_CONDITION_RAINY, rate
+            )
+
+        assert rain(0, 8.0) == 8.0
+        assert rain(4, 8.0) < 4.0
+        assert rain(16, 8.0) == pytest.approx(rain(16, 0.0), abs=0.02)

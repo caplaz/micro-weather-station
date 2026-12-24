@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+### Forecast accuracy
+
+Checked against a year of observations (2025) at four US airports.
+
+- **Daily lows use the low your station measured**: the low was the forecast
+  high minus a fixed range for the condition, which came out about 5°C too warm.
+  It is now based on the last 24 hours' minimum. The average error for
+  tomorrow's low drops from 5.8°C to 2.3°C.
+- **No more invented ups and downs**: every 5-day forecast had the same
+  built-in warm/cool pattern added to its highs. It is gone, so steady weather
+  now gives similar highs from day to day.
+- **Daily highs no longer spike after a restart or late in the afternoon**,
+  contributed by @Intecpsp (#65).
+- **Rain, snow, fog, lightning and wind no longer fill the whole week**: with
+  steady pressure, whatever was happening now was repeated for five days. It is
+  now held for about three hours, and rain or snow still counts for today.
+- **Hourly rain fades out**: the current rain rate was spread over all 24 hours,
+  including hours shown as sunny. It now fades over a few hours, and dry hours
+  show no rain.
+- **Dashboards update by themselves**: open weather cards now receive new
+  forecasts after every update instead of keeping the one they loaded with.
+
+### Current conditions
+
+- **Clear nights are reported again**: `clear-night` was impossible at normal
+  pressure (about 1009-1029 hPa). Nights now carry over the late-afternoon sky
+  when you have solar and sun sensors, and use humidity and pressure otherwise.
+  This matched the observed sky about 55% of the time, up from about 20%. Clouds
+  that arrive after dark still cannot be seen.
+
+### CI / maintenance
+
+- **CI runs the forecast and analysis tests**: only two test files ran before.
+  Everything except the config flow tests now runs on each supported version.
+
 ### Translations
 
 - **Russian**: new `ru` locale, contributed by @AndreiCh74 (#63).

@@ -50,7 +50,11 @@ from ..meteorological_constants import (
     WindAdjustmentConstants,
 )
 from ..weather_utils import convert_to_kmh, is_forecast_hour_daytime
-from .evolution import apply_confidence_clamping, find_lifecycle_phase
+from .evolution import (
+    PRECIPITATION_CONDITIONS,
+    apply_confidence_clamping,
+    find_lifecycle_phase,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -570,6 +574,9 @@ class HourlyForecastGenerator:
             "confidence": confidence,
         }
 
+    # Time constant for fading out the currently measured rain rate.
+    CURRENT_RAIN_DECAY_HOURS = 2.0
+
     def _forecast_precipitation(
         self,
         hour_idx: int,
@@ -613,9 +620,11 @@ class HourlyForecastGenerator:
 
         base_precip = condition_precip_hourly.get(condition, 0.0)
 
-        # If currently raining, use blend of current and expected
-        if current_precipitation > 0:
-            base_precip = (base_precip + current_precipitation) / 2
+        # The measured rate describes the rain falling now. Fade it out over a
+        # few hours, and never add rain to an hour forecast as dry.
+        if current_precipitation > 0 and condition in PRECIPITATION_CONDITIONS:
+            current_weight = math.exp(-hour_idx / self.CURRENT_RAIN_DECAY_HOURS)
+            base_precip += (current_precipitation - base_precip) * current_weight
 
         # Pressure trend modulation
         # Falling pressure intensifies, rising pressure diminishes

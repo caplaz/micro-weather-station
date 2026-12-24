@@ -394,7 +394,7 @@ For comprehensive information about the advanced forecasting algorithms, meteoro
 ### Key Forecasting Features
 
 - **Pressure-based Prediction**: Uses barometric pressure trends as primary forecast driver
-- **Multi-factor Temperature Forecasting**: Combines pressure patterns, seasonal variations, and system evolution
+- **Measured Highs and Lows**: Daily temperatures start from the high and low your station recorded in the last 24 hours, adjusted for pressure and season
 - **Sophisticated Condition Prediction**: Priority system analyzing clouds, pressure, humidity, and wind
 - **Precipitation Probability**: Multi-factor calculation using humidity, dewpoint spread, and pressure trends
 - **Wind Forecasting**: Pressure gradient analysis with atmospheric stability considerations
