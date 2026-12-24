@@ -306,6 +306,7 @@ class SolarAnalysisConstants:
     # Solar validation thresholds
     CLEAR_SKY_EXCESS_THRESHOLD_RATIO = 1.10  # Warn if > 110% of theoretical max
     CLEAR_SKY_EXCESS_THRESHOLD_ABS = 20.0  # And absolute difference > 20 W/m²
+    CALIBRATION_HINT_MIN_ELEVATION = 30.0  # degrees - No calibration hint below this
 
     # Solar measurement thresholds for fallback logic
     MIN_SOLAR_RADIATION = 50  # W/m² - Minimum significant radiation
@@ -827,11 +828,8 @@ class SolarPhysicsConstants:
     # Orbital parameters
     SOLAR_CONSTANT_VARIATION: float = 0.033  # Variation due to elliptical orbit
 
-    # Atmospheric extinction coefficients (Beer-Lambert law exponents)
-    EXTINCTION_RAYLEIGH: float = -0.1  # Rayleigh scattering
-    EXTINCTION_OZONE: float = -0.02  # Ozone absorption
-    EXTINCTION_WATER: float = -0.05  # Water vapor absorption
-    EXTINCTION_AEROSOL: float = -0.1  # Aerosol scattering
+    # Atmospheric extinction coefficient
+    HAURWITZ_EXTINCTION: float = 0.057  # Haurwitz (1945) clear-sky model
 
     # Conversion factors
     MAX_LUX_MULTIPLIER: float = 120.0  # W/m² to Lux conversion factor for clear sky

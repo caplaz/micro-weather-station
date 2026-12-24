@@ -29,8 +29,30 @@ Checked against a year of observations (2025) at four US airports.
 - **Clear nights are reported again**: `clear-night` was impossible at normal
   pressure (about 1009-1029 hPa). Nights now carry over the late-afternoon sky
   when you have solar and sun sensors, and use humidity and pressure otherwise.
-  This matched the observed sky about 55% of the time, up from about 20%. Clouds
+  This matched the observed sky about 58% of the time, up from about 20%. Clouds
   that arrive after dark still cannot be seen.
+
+- **Clear-sky radiation is right at low sun**: the model was less than half the
+  real value with the sun 10° up, which hid real cloud in the morning, evening
+  and winter, and logged "Consider increasing zenith_max_radiation" on perfectly
+  clear days. It now follows the Haurwitz clear-sky model, and the hint is only
+  given with the sun at least 30° up.
+  **If you raised Zenith Max Radiation because of that message, set it back to
+  about 1000**, otherwise clear skies will read as partly cloudy.
+- **A wet rain-state sensor counts as rain**, even when the rain rate is 0, so
+  light drizzle is no longer missed. Dew (calm and humid) and a sensor drying in
+  the sun are still ignored.
+- **Fewer false thunderstorms**: low pressure alone no longer turns rain into a
+  thunderstorm, and strong gusts without rain are `windy`, not `lightning`. With
+  a lightning sensor configured, nothing is guessed at all.
+
+### Rain amounts
+
+- **Forecast rain is no longer up to 25 times too high on US units**: amounts are
+  calculated in millimetres but could be labelled as inches. This affected the
+  hourly forecast with an `in/h` rain sensor, and both forecasts without a rain
+  sensor. They are now always passed to Home Assistant in millimetres, which
+  converts them to your unit.
 
 ### CI / maintenance
 

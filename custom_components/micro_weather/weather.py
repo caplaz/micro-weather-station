@@ -12,6 +12,7 @@ from homeassistant.components.weather import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     UnitOfLength,
+    UnitOfPrecipitationDepth,
     UnitOfPressure,
     UnitOfSpeed,
     UnitOfTemperature,
@@ -78,6 +79,7 @@ class MicroWeatherEntity(CoordinatorEntity, WeatherEntity):
     _attr_native_pressure_unit = UnitOfPressure.HPA
     _attr_native_wind_speed_unit = UnitOfSpeed.KILOMETERS_PER_HOUR
     _attr_native_visibility_unit = UnitOfLength.KILOMETERS
+    _attr_native_precipitation_unit = UnitOfPrecipitationDepth.MILLIMETERS
 
     def __init__(self, coordinator, config_entry):
         """Initialize the weather entity."""
@@ -254,15 +256,6 @@ class MicroWeatherEntity(CoordinatorEntity, WeatherEntity):
         """Return the cloud coverage."""
         if self.coordinator.data:
             return self.coordinator.data.get(KEY_CLOUD_COVERAGE)
-        return None
-
-    @property
-    def native_precipitation_unit(self) -> str | None:
-        """Return the unit of measurement for precipitation."""
-        if self.coordinator.data:
-            unit = self.coordinator.data.get("precipitation_unit")
-            if unit:
-                return unit
         return None
 
     @property

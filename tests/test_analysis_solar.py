@@ -85,27 +85,27 @@ class TestSolarAnalyzer:
             analyzer._sensor_history["solar_radiation"] = []
 
             # Test very low solar values (heavy overcast).
-            # 20 W/m² is ~16% of the ~126 W/m² clear-sky max at 15° elevation.
+            # 20 W/m² is ~9% of the ~228 W/m² clear-sky max at 15° elevation.
             cloud_cover_heavy = analyzer.analyze_cloud_cover(20.0, 3000.0, 0.0, 15.0)
-            assert cloud_cover_heavy == pytest.approx(83.4, abs=1.0)
+            assert cloud_cover_heavy == pytest.approx(90.8, abs=1.0)
 
             # Clear history for next test
             analyzer._sensor_history["cloud_cover"] = []
 
             # Test moderately low solar values (partly cloudy).
-            # 75 W/m² is ~60% of clear-sky at 15° elevation.
+            # 75 W/m² is ~33% of clear-sky at 15° elevation.
             cloud_cover_mostly = analyzer.analyze_cloud_cover(75.0, 7500.0, 0.5, 15.0)
-            assert cloud_cover_mostly == pytest.approx(41.9, abs=1.5)
+            assert cloud_cover_mostly == pytest.approx(69.2, abs=1.5)
 
             # Clear history for next test
             analyzer._sensor_history["cloud_cover"] = []
 
             # Test borderline low solar values.
-            # 150 W/m² is ~71% of clear-sky at 20° elevation.
+            # 150 W/m² is ~47% of clear-sky at 20° elevation.
             cloud_cover_fallback = analyzer.analyze_cloud_cover(
                 150.0, 15000.0, 0.8, 20.0
             )
-            assert cloud_cover_fallback == pytest.approx(31.0, abs=1.5)
+            assert cloud_cover_fallback == pytest.approx(52.6, abs=1.5)
 
             # Test that higher values don't trigger fallback
             cloud_cover_normal = analyzer.analyze_cloud_cover(250.0, 25000.0, 2.0, 30.0)
@@ -738,3 +738,16 @@ class TestSolarAnalyzer:
         ~467, making genuinely clear days read as 'sensor exceeds model'."""
         prediction = analyzer._calculate_clear_sky_max_radiation(45.0)
         assert 570.0 <= prediction <= 720.0
+
+    @pytest.mark.parametrize(
+        ("elevation", "expected"), [(10.0, 131), (20.0, 304), (30.0, 470), (60.0, 850)]
+    )
+    def test_clear_sky_model_follows_haurwitz(self, analyzer, elevation, expected):
+        """The model used to be less than half of this at low sun."""
+        prediction = analyzer._calculate_clear_sky_max_radiation(elevation)
+        assert prediction == pytest.approx(expected, rel=0.045)
+
+    def test_low_sun_does_not_ask_for_recalibration(self, analyzer, caplog):
+        with caplog.at_level("WARNING"):
+            analyzer._calculate_cloud_cover_from_solar(300.0, 0.0, 0.0, 200.0, 15.0)
+        assert "exceeds clear-sky max" not in caplog.text

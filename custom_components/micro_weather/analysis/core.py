@@ -278,7 +278,6 @@ class WeatherConditionAnalyzer:
         lightning_distance = sensors.get("lightning_distance")
         lightning_time = sensors.get("lightning_time")
 
-        # No lightning sensor configured (need all three)
         if lightning_count is None or lightning_distance is None:
             return None
 
@@ -363,9 +362,9 @@ class WeatherConditionAnalyzer:
 
         Priority logic:
         1. Rain rate sensor is the primary indicator when available and > threshold
-        2. Rain state (wet/dry) is used as confirmation or when rate is unavailable
-        3. We explicitly avoid false positives from dew/condensation by requiring
-           either a meaningful rain rate OR wet state with supporting conditions
+        2. A wet rain state counts as rain even at a zero rate, because light
+           drizzle can stay below what the rate sensor measures
+        3. Dew, condensation and leftover water are ruled out first
 
         Args:
             sensors: Dictionary of sensor values
@@ -377,49 +376,13 @@ class WeatherConditionAnalyzer:
         """
         rain_rate = sensors["rain_rate"]
         rain_state = sensors["rain_state"]
-        humidity = sensors["humidity"]
-        wind_speed = sensors["wind_speed"]
 
-        # Primary check: Significant rain rate (most reliable indicator)
-        has_significant_rain_rate = rain_rate > PrecipitationThresholds.SIGNIFICANT
-
-        # Secondary check: Rain state sensor reports wet
-        is_wet = rain_state == "wet"
-
-        # Determine if we have actual precipitation vs just moisture/dew
-        # If rain_rate is measurable, trust it
-        # If only wet sensor with no rate, check if conditions support precipitation
-        if not has_significant_rain_rate and is_wet:
-            # Check if this might be dew/condensation rather than rain:
-            # - Very calm conditions (wind < 2 mph) favor dew formation
-            # - Very high humidity without other precipitation indicators
-            # - Tight dewpoint spread in calm conditions = likely dew
-            # - Low rain rate (below significant threshold) with other dew indicators
-            is_likely_dew = (
-                wind_speed < 2.0
-                and humidity >= 95
-                and params["temp_dewpoint_spread"] < 2.0
-                and rain_rate < PrecipitationThresholds.SIGNIFICANT
-            )
-            if is_likely_dew:
-                # This is probably dew/condensation, not rain - check fog instead
-                _LOGGER.debug(
-                    "Wet sensor detected but likely dew/condensation "
-                    "(wind=%.1f, humidity=%.1f%%, spread=%.1f°F, rate=%.3f)",
-                    wind_speed,
-                    humidity,
-                    params["temp_dewpoint_spread"],
-                    rain_rate,
-                )
-                return None
-
-        # Now determine if we have confirmed precipitation
-        has_precipitation = has_significant_rain_rate or (
-            is_wet and rain_rate >= PrecipitationThresholds.SIGNIFICANT / 2
-        )
-
-        if not has_precipitation:
-            # No precipitation detected
+        # A measurable rate is the most reliable indicator. Without one, a wet
+        # sensor means rain too light to measure, unless the water has another
+        # explanation.
+        if rain_rate <= PrecipitationThresholds.SIGNIFICANT and (
+            rain_state != "wet" or self._is_wet_without_rain(sensors, params)
+        ):
             return None
 
         # Determine precipitation type based on temperature
@@ -441,14 +404,61 @@ class WeatherConditionAnalyzer:
             # Light rain or wet sensor with minimal rate
             return ATTR_CONDITION_RAINY
 
+    # Surfaces collect dew well before the air itself reaches saturation.
+    DEW_MIN_HUMIDITY = 85.0
+    DEW_MAX_WIND = 3.0
+    # Share of clear-sky radiation above which it is too bright to be raining.
+    SUNSHINE_RATIO = 0.6
+
+    def _is_wet_without_rain(
+        self, sensors: Dict[str, Any], params: Dict[str, Any]
+    ) -> bool:
+        """Check whether a wet sensor is better explained by dew or old rain.
+
+        Args:
+            sensors: Dictionary of sensor values
+            params: Dictionary of calculated parameters
+
+        Returns:
+            True if the sensor is probably wet for another reason than rain
+        """
+        humidity = sensors["humidity"]
+        wind_speed = sensors["wind_speed"]
+
+        if sensors["rain_rate"] >= PrecipitationThresholds.SIGNIFICANT / 2:
+            # Something was measured, so only near-certain dew overrules it
+            return (
+                wind_speed < 2.0
+                and humidity >= 95
+                and params["temp_dewpoint_spread"] < 2.0
+            )
+
+        if wind_speed < self.DEW_MAX_WIND and humidity >= self.DEW_MIN_HUMIDITY:
+            return True
+
+        # In bright sunshine the sensor is still drying after a shower
+        elevation = sensors["solar_elevation"]
+        if elevation is None or elevation < self.MIN_RELIABLE_ELEVATION:
+            return False
+        clear_sky = self.solar._calculate_clear_sky_max_radiation(elevation)
+        return sensors["solar_radiation"] >= clear_sky * self.SUNSHINE_RATIO
+
+    @staticmethod
+    def _has_lightning_sensor(sensors: Dict[str, Any]) -> bool:
+        """Return True if a real lightning sensor is reporting."""
+        return (
+            sensors["lightning_count"] is not None
+            and sensors["lightning_distance"] is not None
+        )
+
     def _is_thunderstorm(
         self, sensors: Dict[str, float], params: Dict[str, Any]
     ) -> bool:
         """Determine if conditions indicate thunderstorm activity.
 
-        Analyzes multiple indicators including extremely low pressure,
-        strong winds, high wind gusts, severe turbulence, and heavy
-        precipitation to detect thunderstorm conditions.
+        A guess for stations without a lightning sensor, based on rain
+        together with low pressure and strong wind, or with violent gusts.
+        Low pressure alone is not enough: deep lows mostly bring steady rain.
 
         Args:
             sensors: Dictionary of sensor values
@@ -457,13 +467,12 @@ class WeatherConditionAnalyzer:
         Returns:
             True if thunderstorm conditions are detected, False otherwise
         """
+        if self._has_lightning_sensor(sensors):
+            return False
+
         thresholds = params["pressure_thresholds"]
         pressure = params["adjusted_pressure"]
         gust_factor = params["gust_factor"]
-
-        # Severe storm pressure
-        if pressure < thresholds["extremely_low"]:
-            return True
 
         # Storm pressure + strong winds + moderate+ rain
         if (
@@ -672,9 +681,8 @@ class WeatherConditionAnalyzer:
     ) -> Optional[str]:
         """Check for severe weather without precipitation.
 
-        Detects severe weather conditions such as thunderstorms without
-        rain (dry thunderstorms) or gale-force winds based on pressure,
-        wind speed, gusts, and turbulence indicators.
+        Detects gales and violent gusts. Wind alone says nothing about
+        lightning, so only a lightning sensor can report a dry thunderstorm.
 
         Args:
             sensors: Dictionary of sensor values
@@ -682,35 +690,12 @@ class WeatherConditionAnalyzer:
 
         Returns:
             Weather condition string if severe weather detected, None otherwise
-            Possible returns: lightning, windy
+            Possible returns: windy
         """
-        thresholds = params["pressure_thresholds"]
-        pressure = params["adjusted_pressure"]
-        gust_factor = params["gust_factor"]
-
-        # Dry "lightning" (no precipitation) requires extreme gusts
-        # outright. A high gust factor with only moderate gusts is a normal
-        # breezy day with lulls, not a thunderstorm — see the false-positive
-        # regression test test_detect_gusty_wind_no_lightning. (Unlike
-        # _is_thunderstorm, which can use softer turbulence thresholds
-        # because active precipitation corroborates the storm.)
-        is_severe = sensors["wind_gust"] > WindThresholds.GUST_EXTREME
-
-        wind_strong = (
-            WindThresholds.FRESH_BREEZE
-            <= sensors["wind_speed"]
-            < WindThresholds.NEAR_GALE
-        )
-
         if (
-            pressure < thresholds["very_low"]
-            and wind_strong
-            and gust_factor > WindThresholds.GUST_FACTOR_STRONG
-        ) or is_severe:
-            return ATTR_CONDITION_LIGHTNING
-
-        # Gale force winds
-        if sensors["wind_speed"] >= WindThresholds.NEAR_GALE:
+            sensors["wind_speed"] >= WindThresholds.NEAR_GALE
+            or sensors["wind_gust"] > WindThresholds.GUST_EXTREME
+        ):
             return ATTR_CONDITION_WINDY
 
         return None

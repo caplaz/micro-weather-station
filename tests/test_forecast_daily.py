@@ -872,54 +872,15 @@ class TestDailyForecastGenerator:
             result_storm > 5.0
         ), f"Storm probability should increase precipitation from 5.0, got {result_storm}"
 
-    def test_precipitation_unit_conversion(
-        self, daily_forecast_generator, mock_analyzers
+    @pytest.mark.parametrize("unit", ["mm/h", "in/h", None])
+    def test_precipitation_is_in_mm_for_any_sensor_unit(
+        self, daily_forecast_generator, unit
     ):
-        """Test precipitation unit conversion in forecasting."""
-        day_idx = 0
-        condition = ATTR_CONDITION_RAINY
-        meteorological_state = {
-            "pressure_analysis": {
-                "pressure_system": "normal",
-                "storm_probability": 0.0,
-                "current_trend": 0.0,
-                "long_term_trend": 0.0,
-            },
-            "moisture_analysis": {
-                "transport_potential": 0.0,
-                "condensation_potential": 0.0,
-            },
-            "atmospheric_stability": 0.7,
-        }
-        historical_patterns = {}
-
-        # Test mm units (should remain unchanged)
-        sensor_data_mm = {"rain_rate_unit": "mm"}
-        result_mm = daily_forecast_generator._forecast_precipitation(
-            day_idx,
-            condition,
-            meteorological_state,
-            historical_patterns,
-            sensor_data_mm,
+        """The sensor's unit must not change the forecast amount."""
+        result = daily_forecast_generator._forecast_precipitation(
+            0, ATTR_CONDITION_RAINY, {}, {}, {"rain_rate_unit": unit}
         )
-        assert (
-            result_mm == 5.0
-        ), f"MM units should give base precipitation 5.0, got {result_mm}"
-
-        # Test inch units (should convert to inches)
-        sensor_data_inches = {"rain_rate_unit": "in"}
-        result_inches = daily_forecast_generator._forecast_precipitation(
-            day_idx,
-            condition,
-            meteorological_state,
-            historical_patterns,
-            sensor_data_inches,
-        )
-        # Should be converted from mm to inches (5.0 mm / 25.4 = ~0.197 inches)
-        expected_inches = 5.0 / 25.4
-        assert (
-            abs(result_inches - expected_inches) < 0.01
-        ), f"Inch units should convert to inches: expected {expected_inches}, got {result_inches}"
+        assert result == 5.0
 
     def test_precipitation_distance_dampening(
         self, daily_forecast_generator, mock_analyzers
