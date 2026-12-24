@@ -73,6 +73,13 @@ Checked against a year of observations (2025) at four US airports.
   the test harness, so every test failed during setup. The version is now capped
   below 10 for tests; the integration itself is not affected.
 
+### Documentation
+
+- **The guides match the integration again**: they described separate sensor
+  entities, modules and forecast methods that do not exist. The two algorithm
+  documents are rewritten from the code and state the measured accuracy, and
+  the README now explains Station Altitude and Zenith Max Radiation.
+
 ### Translations
 
 - **Russian**: new `ru` locale, contributed by @AndreiCh74 (#63).

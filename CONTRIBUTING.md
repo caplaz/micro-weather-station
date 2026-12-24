@@ -4,7 +4,7 @@
 
 ### Prerequisites
 
-- Python 3.11 or higher
+- Python 3.13 or higher
 - Home Assistant development environment (optional)
 - Git
 
@@ -26,8 +26,8 @@ isort custom_components/
 #### Lint Code
 
 ```bash
-flake8 custom_components/
-mypy custom_components/
+flake8 custom_components/ --max-complexity=10 --max-line-length=88
+mypy custom_components/ --ignore-missing-imports
 bandit -r custom_components/
 ```
 
@@ -40,24 +40,16 @@ pytest tests/ -v --cov=custom_components/micro_weather
 
 ## Project Structure
 
-```
-custom_components/micro_weather/
-├── __init__.py              # Integration setup
-├── config_flow.py           # UI configuration flow
-├── const.py                 # Constants and configuration
-├── manifest.json            # Integration manifest
-├── sensor.py                # Individual sensor entities
-├── strings.json             # UI strings
-├── version.py               # Version information
-├── weather.py               # Main weather entity
-├── weather_detector.py      # Weather detection algorithm
-└── translations/
-    └── en.json              # English translations
+See [DEVELOPMENT](DEVELOPMENT.md#architecture) for the integration's own files.
 
+```
 tests/
-├── conftest.py              # Test configuration and fixtures
-├── test_config_flow.py      # Configuration flow tests
-└── test_weather_detector.py # Weather detection algorithm tests
+├── conftest.py              # Shared fixtures
+├── test_analysis_*.py       # Analyzers
+├── test_forecast_*.py       # Forecast generators
+├── test_history.py          # Reloading history from the recorder
+├── test_weather*.py         # Weather entity, detector and unit conversions
+└── test_config_flow.py      # Setup and options screens
 
 .github/
 ├── workflows/
@@ -89,8 +81,8 @@ pytest tests/test_weather_detector.py::TestWeatherDetector::test_detect_sunny_co
 ### Test Structure
 
 - `conftest.py`: Shared fixtures and test configuration
-- `test_weather_detector.py`: Tests for weather detection logic
-- `test_config_flow.py`: Tests for UI configuration flow
+- One test file per module, named after it
+- CI runs everything except `test_config_flow.py`
 
 ### Mock Data
 

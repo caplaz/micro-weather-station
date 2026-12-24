@@ -14,7 +14,7 @@ A clear and concise description of what the bug is.
 
 - **Home Assistant Version**: [e.g. 2024.1.0]
 - **Micro Weather Station Version**: [e.g. 1.0.0]
-- **Python Version**: [e.g. 3.11]
+- **Python Version**: [e.g. 3.13]
 
 ## Configuration
 

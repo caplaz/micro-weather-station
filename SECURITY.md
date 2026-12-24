@@ -2,12 +2,7 @@
 
 ## Supported Versions
 
-We actively support the latest major version of this integration. Security updates are provided for:
-
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.x.x   | :white_check_mark: |
-| < 1.0   | :x:                |
+Security fixes are released for the latest version only. Please update before reporting.
 
 ## Reporting a Vulnerability
 
@@ -16,7 +11,7 @@ If you discover a security vulnerability in this Home Assistant integration, ple
 ### Private Disclosure
 
 1. **DO NOT** create a public GitHub issue
-2. Email the maintainers directly at: [your-email@example.com]
+2. Contact the maintainers privately. If you have no private contact, open an issue that only asks for one, without any details of the vulnerability
 3. Include the following information:
    - Description of the vulnerability
    - Steps to reproduce
@@ -61,7 +56,3 @@ Security updates will be:
 - Safe error handling to prevent information disclosure
 - No storage of sensitive information
 - Local processing only (no cloud dependencies)
-
----
-
-**Note**: Replace `[your-email@example.com]` with your actual contact email before publishing.
