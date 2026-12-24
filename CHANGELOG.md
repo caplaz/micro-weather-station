@@ -36,6 +36,9 @@ Checked against a year of observations (2025) at four US airports.
 
 - **CI runs the forecast and analysis tests**: only two test files ran before.
   Everything except the config flow tests now runs on each supported version.
+- **The Home Assistant 2026.10.4 test job works again**: `habluetooth` 10 broke
+  the test harness, so every test failed during setup. The version is now capped
+  below 10 for tests; the integration itself is not affected.
 
 ### Translations
 
