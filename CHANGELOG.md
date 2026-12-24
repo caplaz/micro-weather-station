@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 4.8.0 (2026-12-24)
 
 ### External forecast (optional)
 
@@ -13,8 +13,9 @@
   what the entity offers. Missing lows, humidity and wind come from the
   station's own forecast. A missing rain amount stays empty.
 - **Falls back to the local forecast** when the entity is unavailable or has no
-  forecast. A single failed read keeps the last good forecast for up to 2 hours. The new attributes `daily_forecast_source` and
-  `hourly_forecast_source` show which one is in use.
+  forecast. A single failed read keeps the last good forecast for up to 2 hours.
+  The new attributes `daily_forecast_source` and `hourly_forecast_source` show
+  which one is in use.
 - The external values are shown as they are, not yet corrected for your
   location.
 
