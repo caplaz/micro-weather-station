@@ -23,6 +23,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL, DOMAIN
+from .weather_utils import normalize_update_interval
 
 if TYPE_CHECKING:
     from .weather_detector import WeatherDetector
@@ -102,6 +103,9 @@ async def async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     # Get the coordinator and force an immediate refresh
     coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator.update_interval = timedelta(
+        minutes=coordinator._get_update_interval_minutes(entry)
+    )
     await coordinator.async_request_refresh()
 
 
@@ -163,9 +167,7 @@ class MicroWeatherCoordinator(DataUpdateCoordinator):
             CONF_UPDATE_INTERVAL,
             entry.data.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL),
         )
-        if not isinstance(update_interval, int) or not 1 <= update_interval <= 60:
-            return DEFAULT_UPDATE_INTERVAL
-        return update_interval
+        return normalize_update_interval(update_interval)
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Update weather data from real sensors.
@@ -180,6 +182,7 @@ class MicroWeatherCoordinator(DataUpdateCoordinator):
         Raises:
             UpdateFailed: If critical sensors are unavailable or data is invalid
         """
+        from .history import async_restore_history
         from .weather_detector import WeatherDetector
 
         try:
@@ -187,6 +190,9 @@ class MicroWeatherCoordinator(DataUpdateCoordinator):
             detector = self._detector
             if detector is None or self._detector_options != options:
                 detector = WeatherDetector(self.hass, self.entry.options)
+                await async_restore_history(
+                    self.hass, detector, self._get_update_interval_minutes(self.entry)
+                )
                 self._detector = detector
                 self._detector_options = options
 

@@ -1,6 +1,7 @@
 {
   "domain": "micro_weather",
   "name": "Micro Weather Station",
+  "after_dependencies": ["recorder"],
   "codeowners": ["@caplaz"],
   "config_flow": true,
   "dependencies": [],

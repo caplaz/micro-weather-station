@@ -46,6 +46,17 @@ Checked against a year of observations (2025) at four US airports.
   thunderstorm, and strong gusts without rain are `windy`, not `lightning`. With
   a lightning sensor configured, nothing is guessed at all.
 
+### Restarts and settings
+
+- **Past readings survive a restart or a settings change**: they were kept only
+  in memory, so daily lows needed about 18 hours to recover, and nights had no
+  afternoon sky to go by. The last 48 hours are now read back from the Home
+  Assistant recorder. Sensors excluded from the recorder still start empty.
+- **The update interval setting works**: the value from the settings form was
+  rejected, so updates always ran every 5 minutes. **The interval you saved
+  earlier now takes effect**, so check that it is the one you want. 5 minutes is
+  recommended.
+
 ### Rain amounts
 
 - **Forecast rain is no longer up to 25 times too high on US units**: amounts are

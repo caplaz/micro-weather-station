@@ -76,6 +76,7 @@ Conditions are resolved top-down; the first match wins:
 | `forecast/hourly.py` | 24h micro-evolution forecast |
 | `forecast/evolution.py` | Weather system transitions + confidence dampening |
 | `meteorological_constants.py` | Physics constants and thresholds (35KB — the source of truth for all tunable values) |
+| `history.py` | Reloads the last 48h of readings from the recorder at startup and after an options change |
 | `weather_utils.py` | Unit conversions (temp, pressure, wind, altitude) |
 | `config_flow.py` | HA config UI; sensor entity mapping + altitude |
 

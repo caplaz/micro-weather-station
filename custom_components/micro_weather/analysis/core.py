@@ -925,15 +925,51 @@ class WeatherConditionAnalyzer:
     NIGHT_CLEAR_MAX_HUMIDITY_LOW_PRESSURE = 60.0
 
     def _remember_daytime_cloud(
-        self, solar_elevation: Optional[float], cloud_cover: float
+        self,
+        solar_elevation: Optional[float],
+        cloud_cover: float,
+        timestamp: Optional[datetime] = None,
     ) -> None:
         """Store a daytime cloud cover sample taken with the sun well up."""
         if solar_elevation is None or solar_elevation < self.MIN_RELIABLE_ELEVATION:
             return
-        now = datetime.now()
+        now = timestamp or datetime.now()
         self._daytime_cloud.append((now, cloud_cover))
         while self._daytime_cloud[0][0] < now - self.EVENING_CLOUD_WINDOW:
             self._daytime_cloud.popleft()
+
+    def restore_daytime_cloud(
+        self, sensor_data: Dict[str, Any], timestamp: datetime
+    ) -> None:
+        """Rebuild a daytime cloud cover sample from a past reading.
+
+        Args:
+            sensor_data: Past readings in analysis units
+            timestamp: When the readings were taken
+        """
+        sensors = self._extract_sensors(sensor_data)
+        elevation = sensors["solar_elevation"]
+        if elevation is None or elevation < self.MIN_RELIABLE_ELEVATION:
+            return
+
+        params = self._calculate_parameters(sensors, 0.0)
+        if self._check_precipitation(sensors, params):
+            cloud_cover = 100.0
+        elif sensors["solar_radiation"] > 0 or sensors["solar_lux"] > 0:
+            clear_sky = self.solar._calculate_clear_sky_max_radiation(
+                elevation, timestamp
+            )
+            cloud_cover = self.solar._calculate_cloud_cover_from_solar(
+                # Capped so that old readings do not log the calibration hint
+                min(sensors["solar_radiation"], clear_sky),
+                sensors["solar_lux"],
+                sensors["uv_index"],
+                clear_sky,
+                elevation,
+            )
+        else:
+            return
+        self._remember_daytime_cloud(elevation, cloud_cover, timestamp)
 
     def _evening_cloud_cover(self) -> Optional[float]:
         """Return mean cloud cover (%) from the end of the last day, if recent."""

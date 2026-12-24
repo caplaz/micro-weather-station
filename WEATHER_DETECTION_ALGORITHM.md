@@ -329,7 +329,7 @@ ELSE:
     → "partly_cloudy"
 ```
 
-Station sensors cannot see the sky after dark, so the best available estimate is that the late-afternoon sky persists. Only readings with the sun at least 10° up are used, which requires a sun/elevation sensor, and rain counts as 100% cloud. The humidity and pressure rules are a rough fallback for stations without solar readings, or after a restart at night.
+Station sensors cannot see the sky after dark, so the best available estimate is that the late-afternoon sky persists. Only readings with the sun at least 10° up are used, which requires a sun/elevation sensor, and rain counts as 100% cloud. The humidity and pressure rules are a rough fallback for stations without solar readings. After a restart the afternoon is recalculated from the readings in the Home Assistant recorder.
 
 The limits are lower than the daytime ones because this cloud cover is really lost sunlight, which understates broken cloud: 12% lost corresponds to about half the sky covered.
 

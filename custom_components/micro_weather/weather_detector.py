@@ -83,6 +83,7 @@ from .weather_utils import (
     convert_to_inhg,
     convert_to_kmh,
     convert_to_mph,
+    normalize_update_interval,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -195,10 +196,7 @@ class WeatherDetector:
     @classmethod
     def _calculate_history_maxlen(cls, update_interval: Any) -> int:
         """Calculate sample capacity needed to retain the intended history window."""
-        if not isinstance(update_interval, int) or update_interval < 1:
-            update_interval = DEFAULT_UPDATE_INTERVAL
-
-        samples_per_hour = 60 / update_interval
+        samples_per_hour = 60 / normalize_update_interval(update_interval)
         required_samples = int(cls.HISTORY_RETENTION_HOURS * samples_per_hour)
         return max(cls.MIN_HISTORY_SAMPLES, required_samples)
 
@@ -381,6 +379,17 @@ class WeatherDetector:
         weather_data = {k: v for k, v in weather_data.items() if v is not None}
 
         return weather_data
+
+    def restore_reading(self, sensor_data: Dict[str, Any], timestamp: datetime) -> None:
+        """Add a past reading to the history without analyzing the weather.
+
+        Args:
+            sensor_data: Past readings in the format of _get_sensor_values
+            timestamp: When the readings were taken (naive system time)
+        """
+        analysis_data = self._prepare_analysis_sensor_data(sensor_data)
+        self.trends_analyzer.store_historical_data(analysis_data, timestamp=timestamp)
+        self.core_analyzer.restore_daytime_cloud(analysis_data, timestamp)
 
     def _get_sensor_values(self) -> Dict[str, Any]:
         """Get current values from all configured sensors.

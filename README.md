@@ -404,25 +404,25 @@ For comprehensive information about the advanced forecasting algorithms, meteoro
 ## Historical Data
 
 **The integration never downloads historical weather data.** It has no archive or
-external weather service to fetch from: on setup it reads only the Home
-Assistant entities you mapped in the configuration flow, and every later update
-reads those same entities again. Nothing is transferred at startup, so setup is
-fast and the integration keeps working offline.
+external weather service to fetch from: it reads only the Home Assistant entities
+you mapped in the configuration flow, plus their last 48 hours from your own
+Home Assistant recorder when it starts. It keeps working offline.
 
 Two different things are called "history" here:
 
 | History | Source | Retention |
 | ------- | ------ | --------- |
-| Trend window (used for forecasting) | Readings collected in memory since the last Home Assistant restart | Rolling 48 h, at least 192 samples (576 samples at the default 5-minute update interval) |
+| Trend window (used for forecasting) | Readings kept in memory, reloaded from the Home Assistant recorder at startup | Rolling 48 h, at least 192 samples (576 samples at the default 5-minute update interval) |
 | Long-term history (dashboards, analysis) | The Home Assistant recorder, which stores this integration's weather entity | Whatever your recorder retention is set to |
 
 What this means in practice:
 
-- **After a restart the trend window starts empty.** Forecasts need a few update
-  cycles to fill it; until then the forecast falls back to the current
-  conditions instead of extrapolating from nothing.
-- **The trend window is in memory only.** It is rebuilt from live readings and
-  is not persisted between restarts.
+- **A restart or a settings change keeps the trend window.** The last 48 hours of
+  your sensors are read back from the recorder, so last night's low and this
+  afternoon's sky are still known.
+- **Your sensors must be recorded for this to work.** Without the recorder, or
+  for sensors excluded from it, the window starts empty and fills up with live
+  readings. Daily lows then need about 18 hours to settle.
 - **For anything older than 48 hours, use Home Assistant's own tools.** The
   recorder stores this integration's entities automatically when the recorder is
   enabled: the History panel, the Logbook, Developer Tools → Statistics, and the

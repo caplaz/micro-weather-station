@@ -1,16 +1,27 @@
 """Weather utility functions for unit conversions and calculations."""
 
 from datetime import datetime
-from typing import Optional, cast
+from typing import Any, Optional, cast
 
 from homeassistant.core import HomeAssistant
 
 from .const import (
+    DEFAULT_UPDATE_INTERVAL,
     PRESSURE_HPA_UNIT,
     PRESSURE_INHG_UNIT,
     PRESSURE_PSI_UNIT,
     PRESSURE_PSI_UNITS,
 )
+
+
+def normalize_update_interval(value: Any) -> int:
+    """Return an update interval in whole minutes, or the default if invalid.
+
+    The settings form saves numbers as floats (15.0).
+    """
+    if isinstance(value, (int, float)) and 1 <= value <= 60:
+        return int(value)
+    return DEFAULT_UPDATE_INTERVAL
 
 
 def convert_to_celsius(temp_f: Optional[float]) -> Optional[float]:

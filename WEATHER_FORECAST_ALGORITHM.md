@@ -78,7 +78,7 @@ if history_span < 18 h:                         # no full night seen yet
 low = min(low, high - MIN_TEMP_RANGE)
 ```
 
-- **Highs and lows are both anchored on what the station measured** in the last 24 hours. The typical range for a condition is only used for the low after a restart, before a full night has been observed.
+- **Highs and lows are both anchored on what the station measured** in the last 24 hours. The typical range for a condition is only used for the low before a full night has been observed. After a restart, the last 48 hours are reloaded from the Home Assistant recorder.
 - **No artificial day-to-day variation is added.** In steady weather the five days look alike, because a single station has no information that would tell them apart.
 - **Expected accuracy**: in a 2025 backtest at four US airports, lows and highs from tomorrow onward were about as accurate as repeating the last 24 hours. One station cannot see weather systems that have not arrived yet.
 
