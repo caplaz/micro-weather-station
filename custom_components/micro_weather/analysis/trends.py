@@ -30,15 +30,19 @@ class TrendsAnalyzer:
         self._sensor_history = sensor_history or {}
 
     def store_historical_data(
-        self, sensor_data: Dict[str, Any], weather_condition: Optional[str] = None
+        self,
+        sensor_data: Dict[str, Any],
+        weather_condition: Optional[str] = None,
+        timestamp: Optional[datetime] = None,
     ) -> None:
         """Store current sensor readings in historical buffer.
 
         Args:
             sensor_data: Current sensor readings to store
             weather_condition: Current weather condition (optional)
+            timestamp: When the readings were taken (default: now)
         """
-        timestamp = datetime.now()
+        timestamp = timestamp or datetime.now()
 
         for sensor_key, value in sensor_data.items():
             if sensor_key in self._sensor_history and value is not None:

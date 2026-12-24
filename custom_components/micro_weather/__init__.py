@@ -23,6 +23,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL, DOMAIN
+from .weather_utils import normalize_update_interval
 
 if TYPE_CHECKING:
     from .weather_detector import WeatherDetector
@@ -82,27 +83,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Set up platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # Set up options update listener for immediate refresh
+    # Reload when the settings change
     entry.async_on_unload(entry.add_update_listener(async_update_options))
 
     return True
 
 
 async def async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Update options and force immediate refresh.
+    """Reload the integration after its settings changed.
 
-    Called when user modifies integration configuration. Forces an immediate
-    data refresh to apply new sensor mappings and settings.
+    The weather entity and the coordinator share the analyzers, so both are
+    rebuilt together. Past readings come back from the recorder.
 
     Args:
         hass: Home Assistant instance
         entry: Updated configuration entry
     """
-    _LOGGER.info("Micro Weather Station config updated, refreshing data immediately")
-
-    # Get the coordinator and force an immediate refresh
-    coordinator = hass.data[DOMAIN][entry.entry_id]
-    await coordinator.async_request_refresh()
+    _LOGGER.info("Micro Weather Station config updated, reloading")
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -147,7 +145,6 @@ class MicroWeatherCoordinator(DataUpdateCoordinator):
         """
         self.entry = entry
         self._detector: WeatherDetector | None = None
-        self._detector_options: dict[str, Any] | None = None
         update_interval = self._get_update_interval_minutes(entry)
         super().__init__(
             hass,
@@ -163,9 +160,7 @@ class MicroWeatherCoordinator(DataUpdateCoordinator):
             CONF_UPDATE_INTERVAL,
             entry.data.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL),
         )
-        if not isinstance(update_interval, int) or not 1 <= update_interval <= 60:
-            return DEFAULT_UPDATE_INTERVAL
-        return update_interval
+        return normalize_update_interval(update_interval)
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Update weather data from real sensors.
@@ -180,15 +175,17 @@ class MicroWeatherCoordinator(DataUpdateCoordinator):
         Raises:
             UpdateFailed: If critical sensors are unavailable or data is invalid
         """
+        from .history import async_restore_history
         from .weather_detector import WeatherDetector
 
         try:
-            options = dict(self.entry.options)
             detector = self._detector
-            if detector is None or self._detector_options != options:
+            if detector is None:
                 detector = WeatherDetector(self.hass, self.entry.options)
+                await async_restore_history(
+                    self.hass, detector, self._get_update_interval_minutes(self.entry)
+                )
                 self._detector = detector
-                self._detector_options = options
 
             # Store analyzers on coordinator for weather entity access
             self.atmospheric_analyzer = detector.atmospheric_analyzer

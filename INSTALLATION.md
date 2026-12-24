@@ -124,22 +124,7 @@ cp -r custom_components/micro_weather /config/custom_components/
 ls -la /config/custom_components/micro_weather/
 ```
 
-**Expected Directory Structure:**
-
-```
-/config/custom_components/micro_weather/
-├── __init__.py
-├── config_flow.py
-├── const.py
-├── manifest.json
-├── sensor.py
-├── strings.json
-├── version.py
-├── weather_detector.py
-├── weather.py
-└── translations/
-    └── en.json
-```
+The folder should contain `manifest.json`, `__init__.py`, and the `analysis`, `forecast` and `translations` folders.
 
 #### Step 5: Set Permissions (Linux/Docker)
 
@@ -150,8 +135,7 @@ Ensure Home Assistant can read the files:
 chown -R homeassistant:homeassistant /config/custom_components/micro_weather/
 
 # For other installations, ensure files are readable
-chmod -R 644 /config/custom_components/micro_weather/
-chmod 755 /config/custom_components/micro_weather/
+chmod -R u=rwX,go=rX /config/custom_components/micro_weather/
 ```
 
 #### Step 6: Restart Home Assistant
@@ -190,7 +174,7 @@ The configuration flow will guide you through the setup:
 2. **Update Interval**:
    - Set how often the integration updates (default: 5 minutes)
    - Range: 1-60 minutes
-   - Consider your sensor update frequency
+   - 5 minutes is recommended
 
 #### Example Configuration
 
@@ -208,18 +192,19 @@ Enhance weather detection by configuring additional sensors:
 
 | Sensor Type        | Purpose                                 | Example Entity                |
 | ------------------ | --------------------------------------- | ----------------------------- |
-| Indoor Temperature | Temperature differential analysis       | `sensor.indoor_temperature`   |
+| Dewpoint           | Fog detection                           | `sensor.outdoor_dewpoint`     |
 | Humidity           | Humidity readings and fog detection     | `sensor.humidity_sensor`      |
 | Pressure           | Storm prediction and forecasting        | `sensor.barometric_pressure`  |
 | Wind Speed         | Wind condition detection                | `sensor.wind_speed`           |
 | Wind Direction     | Wind data analysis                      | `sensor.wind_direction`       |
 | Wind Gust          | Storm detection                         | `sensor.wind_gust_speed`      |
 | Rain Rate          | Precipitation measurement               | `sensor.rain_rate_per_hour`   |
-| Rain State         | Rain detection                          | `sensor.rain_detector_state`  |
+| Rain State         | Rain detection                          | `binary_sensor.rain_detector` |
 | Solar Radiation    | Cloud cover analysis                    | `sensor.solar_radiation_wm2`  |
 | Solar Lux          | Light level detection                   | `sensor.outdoor_light_sensor` |
 | UV Index           | Clear sky detection                     | `sensor.uv_index_sensor`      |
-| Sun Sensor         | Solar elevation for precise cloud cover | `sensor.sun_elevation`        |
+| Sun Sensor         | Cloud cover and clear nights            | `sun.sun`                     |
+| Lightning          | Strike count, distance and time         | `sensor.lightning_strikes`    |
 
 #### Configuration Tips
 
@@ -227,6 +212,9 @@ Enhance weather detection by configuring additional sensors:
 - **Entity IDs must match exactly** - use Developer Tools → States to verify
 - **Sensor values** should be numeric and update regularly
 - **Units don't matter** - the integration handles conversion
+- **Station Altitude**: enter 0 if your pressure sensor reports relative (sea-level) pressure. The field uses feet on US customary systems and meters otherwise
+- **Zenith Max Radiation**: leave it near 1000 W/m²
+- **Keep these sensors in the recorder** so that their history survives a restart
 
 ### Step 4: Complete Setup
 
@@ -241,10 +229,9 @@ Enhance weather detection by configuring additional sensors:
 
 3. **No Historical Download Happens**:
    - Setup does not download any historical weather data
-   - The integration reads only the entities you mapped, from your own Home
-     Assistant instance
-   - Forecasts build up from live readings (a rolling 48-hour window kept in
-     memory); see [Historical Data](README.md#historical-data) for the details
+   - The integration reads only the entities you mapped, and their last 48
+     hours from your own Home Assistant recorder
+   - See [Historical Data](README.md#historical-data) for the details
 
 ## Post-Installation Verification
 
@@ -259,7 +246,7 @@ Enhance weather detection by configuring additional sensors:
 2. **Check for Errors**:
    - Click on the integration name
    - Look for any error messages
-   - All entities should be available
+   - The weather entity should be available
 
 ### Step 2: Verify Entities Created
 
@@ -268,25 +255,9 @@ Enhance weather detection by configuring additional sensors:
    - Settings → Developer Tools → States
    - Search for "micro_weather"
 
-2. **Expected Entities**:
+2. **Expected Entity**: `weather.micro_weather_station`. It is the only one: no separate sensor entities are created.
 
-   ```yaml
-   # Main weather entity
-   weather.micro_weather_station
-
-   # Individual sensor entities
-   sensor.micro_weather_station_temperature
-   sensor.micro_weather_station_humidity
-   sensor.micro_weather_station_pressure
-   sensor.micro_weather_station_wind_speed
-   sensor.micro_weather_station_wind_direction
-   sensor.micro_weather_station_visibility
-   ```
-
-3. **Check Entity States**:
-   - Each entity should have a valid state
-   - Weather entity should show current condition
-   - Sensor entities should show current values
+3. **Check Its State**: it should show the current condition, with the readings as attributes
 
 ### Step 3: Test Weather Detection
 
@@ -303,14 +274,13 @@ Enhance weather detection by configuring additional sensors:
        wind_speed: 10.5
        wind_bearing: 180
        visibility: 10
-       forecast: [...] # Array of forecast data
    ```
 
 2. **Verify Weather Logic**:
    - Check that weather conditions match your sensor readings
-   - High solar radiation should show "sunny"
+   - Solar radiation close to a clear sky should show "sunny"
    - Active rain sensor should show "rainy"
-   - Low solar + high humidity should show "foggy"
+   - Very humid, calm and dim should show "fog"
 
 ## Dashboard Integration
 
@@ -331,29 +301,7 @@ Enhance weather detection by configuring additional sensors:
    - Entity: `weather.micro_weather_station`
    - Click "Save"
 
-### Step 2: Add Sensor Cards
-
-Add individual sensor monitoring:
-
-```yaml
-# Sensor entities card
-type: entities
-entities:
-  - entity: sensor.micro_weather_station_temperature
-    name: Temperature
-    icon: mdi:thermometer
-  - entity: sensor.micro_weather_station_humidity
-    name: Humidity
-    icon: mdi:water-percent
-  - entity: sensor.micro_weather_station_pressure
-    name: Pressure
-    icon: mdi:gauge
-  - entity: sensor.micro_weather_station_wind_speed
-    name: Wind Speed
-    icon: mdi:weather-windy
-title: Weather Sensors
-show_header_toggle: false
-```
+To chart single values, use your own sensor entities.
 
 ## Testing and Validation
 

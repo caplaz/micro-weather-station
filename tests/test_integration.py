@@ -164,7 +164,7 @@ class TestIntegrationSetup:
     async def test_async_update_options(
         self, hass: HomeAssistant, mock_config_entry: MockConfigEntry
     ):
-        """Test options update triggers coordinator refresh."""
+        """Test options update reloads the config entry."""
         # First set up the integration
         mock_weather_data = {KEY_CONDITION: ATTR_CONDITION_SUNNY, "temperature": 25.0}
 
@@ -183,14 +183,13 @@ class TestIntegrationSetup:
             # Setup first
             await async_setup_entry(hass, mock_config_entry)
 
-            coordinator = hass.data[DOMAIN][mock_config_entry.entry_id]
-            coordinator.async_request_refresh = AsyncMock()
-
             # Update options
-            await async_update_options(hass, mock_config_entry)
+            with patch.object(
+                hass.config_entries, "async_reload", AsyncMock()
+            ) as mock_reload:
+                await async_update_options(hass, mock_config_entry)
 
-            # Verify refresh was called
-            coordinator.async_request_refresh.assert_called_once()
+            mock_reload.assert_called_once_with(mock_config_entry.entry_id)
 
 
 @pytest.mark.integration
@@ -264,36 +263,6 @@ class TestCoordinatorIntegration:
             assert second == mock_weather_data
             mock_detector_class.assert_called_once_with(hass, mock_config_entry.options)
             assert mock_detector.get_weather_data.call_count == 2
-
-    async def test_coordinator_recreates_detector_when_options_change(
-        self, hass: HomeAssistant, mock_config_entry: MockConfigEntry
-    ):
-        """Changing options should rebuild the detector with the new sensors."""
-        with patch(
-            "custom_components.micro_weather.weather_detector.WeatherDetector"
-        ) as mock_detector_class:
-            first_detector = MagicMock()
-            first_detector.get_weather_data.return_value = {"condition": "cloudy"}
-            second_detector = MagicMock()
-            second_detector.get_weather_data.return_value = {"condition": "sunny"}
-            mock_detector_class.side_effect = [first_detector, second_detector]
-
-            coordinator = MicroWeatherCoordinator(hass, mock_config_entry)
-            await coordinator._async_update_data()
-
-            mock_config_entry.add_to_hass(hass)
-            hass.config_entries.async_update_entry(
-                mock_config_entry,
-                options={
-                    **mock_config_entry.options,
-                    "pressure_sensor": "sensor.new_pressure",
-                },
-            )
-            await coordinator._async_update_data()
-
-            assert mock_detector_class.call_count == 2
-            assert first_detector.get_weather_data.call_count == 1
-            assert second_detector.get_weather_data.call_count == 1
 
     async def test_coordinator_update_failure(
         self, hass: HomeAssistant, mock_config_entry: MockConfigEntry

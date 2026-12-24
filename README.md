@@ -29,10 +29,9 @@ This integration analyzes your real sensor data to provide weather conditions th
 
 - 🌡️ **Smart Weather Detection**: Analyzes real sensor data to determine weather conditions
 - 🧠 **Intelligent Algorithms**: Uses solar radiation, precipitation, wind, and pressure data
-- 📊 **Individual Sensors**: Separate sensor entities for each weather parameter
-- 🌦️ **Weather Entity**: Complete weather entity with current conditions and intelligent forecasts
+- 🌦️ **Weather Entity**: One weather entity with current conditions and forecasts
 - 🌡️ **"Feels Like" Temp**: Calculates Apparent Temperature (Heat Index/Wind Chill) automatically
-- 📈 **Intelligent Forecasting**: 5-day daily and 24-hour hourly forecasts based on pressure trends
+- 📈 **Local Forecast**: 5-day daily and 24-hour hourly forecasts from your own readings, most useful for the next 6 to 24 hours
 - ⚙️ **Flexible Configuration**: Works with any combination of available sensors
 - 🔧 **Dynamic Sensor Management**: Add or remove sensors anytime through the options flow
 - 🔄 **Real-time Analysis**: Updates based on actual sensor readings
@@ -76,8 +75,9 @@ For advanced users or custom setups.
 
    ```bash
    # Option A: Download release
-   wget https://github.com/caplaz/micro-weather-station/archive/refs/tags/v4.5.1.zip
-   unzip v4.5.1.zip
+   # (replace X.Y.Z with the latest version from the releases page)
+   wget https://github.com/caplaz/micro-weather-station/archive/refs/tags/vX.Y.Z.zip
+   unzip vX.Y.Z.zip
 
    # Option B: Clone repository
    git clone https://github.com/caplaz/micro-weather-station.git
@@ -87,7 +87,7 @@ For advanced users or custom setups.
 
    ```bash
    # Copy the integration folder to your custom_components directory
-   cp -r micro-weather-station/custom_components/micro_weather /config/custom_components/
+   cp -r micro-weather-station*/custom_components/micro_weather /config/custom_components/
    ```
 
 3. **Verify Installation**:
@@ -98,8 +98,10 @@ For advanced users or custom setups.
    ├── __init__.py
    ├── config_flow.py
    ├── const.py
+   ├── history.py
    ├── manifest.json
    ├── meteorological_constants.py
+   ├── schema.py
    ├── sensor.py
    ├── strings.json
    ├── version.py
@@ -121,7 +123,8 @@ For advanced users or custom setups.
        ├── en.json
        ├── es.json
        ├── fr.json
-       └── it.json
+       ├── it.json
+       └── ru.json
    ```
 
 4. **Restart Home Assistant**: Go to Settings → System → Restart
@@ -134,7 +137,7 @@ For developers wanting to test or contribute.
 
 - Git installed
 - Home Assistant development environment
-- Python 3.11+ with virtual environment
+- Python 3.13+ with virtual environment
 
 #### Development Setup
 
@@ -228,8 +231,8 @@ After installation, verify the integration is loaded:
    - Search for "Micro Weather Station"
    - It should appear in the list
 
-3. **Version Check**: In Developer Tools → States, search for `sensor.micro_weather`
-   - Entities should be available after configuration
+3. **Version Check**: In Developer Tools → States, search for `weather.micro_weather_station`
+   - The entity should be available after configuration
 
 ## Configuration
 
@@ -247,8 +250,18 @@ The configuration flow will guide you through selecting your sensors:
 #### Required Sensors
 
 - **Outdoor Temperature**: Select your outdoor temperature sensor entity (required)
-- **Update Interval**: Set how often to check sensors (default: 5 minutes)
-- **Elevation**: Set your location's elevation above sea level for accurate pressure correction
+- **Update Interval**: How often to read the sensors, 1 to 60 minutes (default and recommended: 5)
+
+#### Station Altitude
+
+This converts a **station (absolute)** pressure reading to sea level.
+
+- If your pressure sensor reports **relative** or **sea-level** pressure, enter **0**. Otherwise it is corrected twice.
+- The field uses feet on US customary systems and meters otherwise. **On US customary systems, check the suggested value**: it is in meters.
+
+#### Zenith Max Radiation
+
+Found under **Configure** after setup, once a solar radiation sensor is set. It is what your solar sensor would read under a clear sky with the sun directly overhead. **Leave it near 1000 W/m²** unless the log suggests raising it on clear days. If it is too high, clear skies read as partly cloudy.
 
 #### Optional Sensors
 
@@ -263,11 +276,12 @@ Configure additional sensors for enhanced weather detection:
 | **Wind Direction**  | Wind direction sensor         | Wind data and storm tracking                           |
 | **Wind Gust**       | Wind gust sensor              | Severe weather and storm detection                     |
 | **Rain Rate**       | Precipitation rate sensor     | Precipitation intensity measurement                    |
-| **Rain State**      | Rain state sensor (dry/wet)   | Boolean precipitation detection                        |
+| **Rain State**      | Rain binary sensor (on = wet) | Light drizzle the rate sensor misses                   |
 | **Solar Radiation** | Solar radiation sensor (W/m²) | Cloud cover detection and solar analysis               |
 | **Solar Lux**       | Light level sensor (lx)       | Day/night and cloud detection (backup)                 |
 | **UV Index**        | UV index sensor               | Clear sky detection and solar intensity                |
-| **Sun Sensor**      | Solar elevation sensor        | Precise cloud cover calculations based on sun position (accepts `sun.sun` or a `sensor.*` entity reporting the elevation in degrees, e.g. `sensor.sun_solar_elevation`) |
+| **Sun Sensor**      | Solar elevation sensor        | Precise cloud cover calculations based on sun position (accepts `sun.sun` or a `sensor.*` entity reporting the elevation in degrees, e.g. `sensor.sun_solar_elevation`). **Set it to `sun.sun`**: needed for clear nights, and to tell day from night without a light sensor |
+| **Lightning Strike Count, Distance, Time** | Lightning detector, e.g. Ecowitt WH57 | Real thunderstorm detection instead of a guess |
 
 #### Unit Conversion Support
 
@@ -291,19 +305,18 @@ The integration automatically detects and converts between different sensor unit
 ```yaml
 # Example sensor mappings:
 Outdoor Temperature: sensor.outdoor_temperature # Required
-Elevation: 350 # meters above sea level (automatically uses your HA unit system)
+Station Altitude: 0 # 0 for relative (sea-level) pressure
 Humidity: sensor.outdoor_humidity # Optional - fog detection
 Pressure: sensor.atmospheric_pressure # Optional - storm prediction
 Wind Speed: sensor.wind_speed # Optional - wind conditions
-Rain State: sensor.rain_detector # Optional - precipitation detection
+Rain State: binary_sensor.rain_detector # Optional - precipitation detection
 Solar Radiation: sensor.solar_radiation # Optional - cloud cover analysis
+Sun Sensor: sun.sun # Optional - cloud cover and clear nights
 ```
 
 **Note**: The integration focuses on outdoor environmental sensors. Indoor sensors are not used for weather condition detection.
 
-### Step 3: Testing Your Configuration
-
-### Step 4: Dashboard Integration
+### Step 3: Dashboard Integration
 
 #### Add Weather Card
 
@@ -312,25 +325,7 @@ Solar Radiation: sensor.solar_radiation # Optional - cloud cover analysis
 3. **Configure**: Select `weather.micro_weather_station`
 4. **Save**: The weather card should display your data
 
-#### Add Sensor Cards
-
-```yaml
-# Example sensor card configuration
-type: entities
-entities:
-  - entity: sensor.micro_weather_station_temperature
-    name: Temperature
-    icon: mdi:thermometer
-  - entity: sensor.micro_weather_station_humidity
-    name: Humidity
-    icon: mdi:water-percent
-  - entity: sensor.micro_weather_station_pressure
-    name: Pressure
-    icon: mdi:gauge
-title: Weather Sensors
-```
-
-### Step 5: Automation Testing
+### Step 4: Automation Testing
 
 Create a test automation to verify the integration works:
 
@@ -356,73 +351,58 @@ automation:
 
 - `weather.micro_weather_station` - Main weather entity with current conditions and forecast
 
-This integration creates only the weather entity to avoid duplicating your existing sensor entities. All weather data is displayed through the main weather entity, which references your configured sensors directly.
+This is the only entity. It does not duplicate your sensors: use your own sensor entities for single values, or the attributes of the weather entity (`temperature`, `humidity`, `pressure`, `wind_speed`, `wind_bearing`, `dew_point`, `apparent_temperature`, `cloud_coverage`, `uv_index`, `visibility`).
 
-## Enhanced Dewpoint Support
-
-The integration now supports direct dewpoint sensors for improved accuracy:
+## Dewpoint
 
 - **Direct Dewpoint**: If you have a dewpoint sensor, it will be used directly for maximum accuracy
 - **Calculated Dewpoint**: If no dewpoint sensor is available, it will be calculated from temperature and humidity using the Magnus formula
-- **Improved Fog Detection**: Better fog detection using conservative humidity thresholds (>98%) combined with dewpoint analysis and solar radiation data
-- **Fallback Mechanism**: Seamlessly falls back to calculated dewpoint when direct sensor unavailable
 
 ## Weather Detection Logic
 
 The integration uses a modular architecture with specialized analyzers to process your sensor data:
 
-- **Core Analyzer**: Priority-based weather condition determination with 7 detection levels
+- **Core Analyzer**: Decides the condition by priority: lightning sensor, precipitation, fog, strong wind, then the sky
 - **Atmospheric Analyzer**: Pressure systems, fog detection scoring (0-100 points), and storm probability
 - **Solar Analyzer**: Cloud cover estimation using solar radiation and clear-sky models
-- **Trends Analyzer**: Historical data analysis and pattern recognition
+- **Trends Analyzer**: 48-hour history and pressure trends
 
-For detailed information about the sophisticated meteorological algorithms used for weather condition detection, see [WEATHER_DETECTION_ALGORITHM](WEATHER_DETECTION_ALGORITHM.md).
+After dark no station sensor can see the sky, so the late-afternoon sky is carried into the night. For the rules and thresholds, see [WEATHER_DETECTION_ALGORITHM](WEATHER_DETECTION_ALGORITHM.md).
 
-## Intelligent Forecasting
+## Forecasting
 
-The integration provides sophisticated 5-day daily and 24-hour hourly forecasts using a modular forecasting system:
+The integration provides a 5-day daily and a 24-hour hourly forecast from your own readings.
 
-- **Meteorological Analyzer**: Comprehensive atmospheric state analysis and stability assessment
-- **Pattern Recognizer**: Historical weather pattern analysis and seasonal factor calculation
-- **Evolution Modeler**: Weather system transition prediction with confidence levels
-- **Astronomical Calculator**: Solar position and diurnal temperature cycle modeling
-- **Daily Generator**: 5-day forecast with temperature, conditions, precipitation, wind, and humidity
-- **Hourly Generator**: 24-hour detailed predictions with micro-evolution modeling
+- **Conditions** follow the pressure trend: falling, steady or rising.
+- **Daily highs and lows** start from what your station measured in the last 24 hours.
+- **Hourly rain** starts from the rain falling now and fades out over a few hours.
 
-For comprehensive information about the advanced forecasting algorithms, meteorological principles, and technical implementation details, see [WEATHER_FORECAST_ALGORITHM](WEATHER_FORECAST_ALGORITHM.md).
+**What to expect:** one station cannot see weather that has not arrived yet. The forecast is most useful for the next 6 to 24 hours. From tomorrow onward, temperatures are about as accurate as repeating the last 24 hours, and rain is rarely caught more than a day ahead. For those days, use a weather service as well.
 
-### Key Forecasting Features
-
-- **Pressure-based Prediction**: Uses barometric pressure trends as primary forecast driver
-- **Measured Highs and Lows**: Daily temperatures start from the high and low your station recorded in the last 24 hours, adjusted for pressure and season
-- **Sophisticated Condition Prediction**: Priority system analyzing clouds, pressure, humidity, and wind
-- **Precipitation Probability**: Multi-factor calculation using humidity, dewpoint spread, and pressure trends
-- **Wind Forecasting**: Pressure gradient analysis with atmospheric stability considerations
-- **Confidence Dampening**: Accuracy estimates that decrease with forecast distance
-- **Local Pattern Learning**: Adapts to your specific microclimate patterns over time
+For the method and the measured accuracy, see [WEATHER_FORECAST_ALGORITHM](WEATHER_FORECAST_ALGORITHM.md).
 
 ## Historical Data
 
 **The integration never downloads historical weather data.** It has no archive or
-external weather service to fetch from: on setup it reads only the Home
-Assistant entities you mapped in the configuration flow, and every later update
-reads those same entities again. Nothing is transferred at startup, so setup is
-fast and the integration keeps working offline.
+external weather service to fetch from: it reads only the Home Assistant entities
+you mapped in the configuration flow, plus their last 48 hours from your own
+Home Assistant recorder when it starts. It keeps working offline.
 
 Two different things are called "history" here:
 
 | History | Source | Retention |
 | ------- | ------ | --------- |
-| Trend window (used for forecasting) | Readings collected in memory since the last Home Assistant restart | Rolling 48 h, at least 192 samples (576 samples at the default 5-minute update interval) |
+| Trend window (used for forecasting) | Readings kept in memory, reloaded from the Home Assistant recorder at startup | Rolling 48 h, at least 192 samples (576 samples at the default 5-minute update interval) |
 | Long-term history (dashboards, analysis) | The Home Assistant recorder, which stores this integration's weather entity | Whatever your recorder retention is set to |
 
 What this means in practice:
 
-- **After a restart the trend window starts empty.** Forecasts need a few update
-  cycles to fill it; until then the forecast falls back to the current
-  conditions instead of extrapolating from nothing.
-- **The trend window is in memory only.** It is rebuilt from live readings and
-  is not persisted between restarts.
+- **A restart or a settings change keeps the trend window.** The last 48 hours of
+  your sensors are read back from the recorder, so last night's low and this
+  afternoon's sky are still known.
+- **Your sensors must be recorded for this to work.** Without the recorder, or
+  for sensors excluded from it, the window starts empty and fills up with live
+  readings. Daily lows then need about 18 hours to settle.
 - **For anything older than 48 hours, use Home Assistant's own tools.** The
   recorder stores this integration's entities automatically when the recorder is
   enabled: the History panel, the Logbook, Developer Tools → Statistics, and the
@@ -484,19 +464,20 @@ automation:
           entity_id: switch.garden_sprinklers
 ```
 
-## Temperature Alerts
+### Temperature Alerts
 
 ```yaml
 automation:
   - alias: "High Temperature Alert"
     trigger:
       - platform: numeric_state
-        entity_id: sensor.micro_weather_station_temperature
+        entity_id: weather.micro_weather_station
+        attribute: temperature
         above: 30
     action:
       - service: notify.mobile_app
         data:
-          message: "Temperature is high: {{ states('sensor.micro_weather_station_temperature') }}°C"
+          message: "Temperature is high: {{ state_attr('weather.micro_weather_station', 'temperature') }}°"
 ```
 
 ## Lovelace Cards
@@ -508,31 +489,12 @@ type: weather-forecast
 entity: weather.micro_weather_station
 ```
 
-### Sensor Dashboard
+### Hourly Forecast Card
 
 ```yaml
-type: entities
-entities:
-  - entity: sensor.micro_weather_station_temperature
-    name: Temperature
-  - entity: sensor.micro_weather_station_humidity
-    name: Humidity
-  - entity: sensor.micro_weather_station_pressure
-    name: Pressure
-  - entity: sensor.micro_weather_station_wind_speed
-    name: Wind Speed
-title: Weather Station
-```
-
-### Weather Chart
-
-```yaml
-type: history-graph
-entities:
-  - sensor.micro_weather_station_temperature
-  - sensor.micro_weather_station_humidity
-hours_to_show: 24
-refresh_interval: 300
+type: weather-forecast
+entity: weather.micro_weather_station
+forecast_type: hourly
 ```
 
 ## Development and Testing
@@ -570,7 +532,7 @@ This integration is perfect for:
 
 **Solutions**:
 
-1. **Check Python Version**: Requires Python 3.11+
+1. **Check the Home Assistant Version**: Requires 2025.1.4 or higher
 2. **Verify Dependencies**: All sensors should exist in HA
 3. **Review Manifest**: Check `custom_components/micro_weather/manifest.json`
 4. **File Permissions**: Ensure files are readable by HA user
@@ -613,12 +575,13 @@ This integration is perfect for:
 
 2. **Review Detection Logic**:
 
-   - High solar radiation (>400 W/m²) = Sunny
-   - Active rain sensor = Rainy
-   - Low solar + high humidity = Foggy
-   - Default = Cloudy
+   - Rain rate above 0.01 in/h, or a wet rain sensor = Rainy
+   - Very humid, calm and dim = Foggy
+   - Otherwise the sky, from solar radiation compared with a clear sky
+   - If clear days read as cloudy, check that a sun sensor is set and that
+     Zenith Max Radiation is near 1000
 
-3. **Check Update Interval**: Verify sensors update within configured interval
+3. **Check the Update Interval**: 5 minutes is recommended
 
 #### Rain Detection Issues
 
@@ -626,26 +589,15 @@ This integration is perfect for:
 
 **Common Causes & Solutions**:
 
-1. **Invalid Rain State Values**:
+1. **Rain State Values**: the sensor must be a binary sensor (`on` = wet) or report `wet` or `dry`.
 
-   ```yaml
-   # ❌ WRONG - These values don't work with moisture sensors:
-   sensor.rain_state: "rain", "drizzle", "precipitation"
+2. **Rain Shown on a Dry Day**:
 
-   # ✅ CORRECT - Binary moisture sensors only report:
-   sensor.rain_state: "wet" or "dry"
-   ```
+   - A wet rain-state sensor counts as rain even at a zero rate, so that light drizzle is not missed
+   - Dew (wind below 3 mph and humidity of 85% or more) and a sensor drying in the sun are ignored
+   - A sensor that dries slowly can still show rain at night or under cloud
 
-2. **Fog vs Precipitation**:
-
-   - Fog can make moisture sensors read "wet" without actual precipitation
-   - The integration automatically distinguishes between fog moisture and rain
-   - Check humidity (>95%) and dewpoint spread (<3°F) for fog conditions
-
-3. **Rain Rate Sensitivity**:
-   - Very light rain rates (<0.01 in/hr) may not trigger precipitation detection
-   - This prevents false alerts from dew or light fog moisture
-   - Increase rain gauge sensitivity if needed
+3. **Drizzle Not Reported**: in calm, very humid air it looks the same as dew until the rain rate exceeds 0.01 in/h
 
 ### Testing and Validation
 
@@ -667,10 +619,13 @@ This integration is perfect for:
    - Check if weather condition changes
 
 3. **Forecast Test**:
-   ```python
-   # Check forecast data exists
-   forecast = state_attr('weather.micro_weather_station', 'forecast')
-   # Should return list of forecast periods
+   ```yaml
+   # Developer Tools → Actions
+   action: weather.get_forecasts
+   target:
+     entity_id: weather.micro_weather_station
+   data:
+     type: daily # or hourly
    ```
 
 #### Log Analysis
@@ -687,10 +642,10 @@ logger:
 
 **Key Log Messages**:
 
-- `Setting up micro_weather` - Integration loading
-- `Weather condition detected` - Condition changes
-- `Sensor updated` - Individual sensor updates
-- `Forecast generated` - Forecast calculations
+- `Setting up Micro Weather Station integration`: the integration is loading
+- `Weather update - sensor data: ..., condition: ...`: the readings and the result of each update
+- `Could not restore past readings`: the recorder could not be read, so the history starts empty
+- `Consider increasing zenith_max_radiation`: the solar sensor reads above a clear sky
 
 #### Performance Monitoring
 
@@ -737,18 +692,17 @@ target:
 2. **Entity Registry Verification**:
 
    - Developer Tools → States
-   - All micro_weather entities should be present
-   - Check entity attributes for data consistency
+   - `weather.micro_weather_station` should be present
+   - Check its attributes
 
 3. **Component State Machine**:
-   ```python
-   # Verify entity states in Developer Tools
+   ```yaml
+   # Verify the entity in Developer Tools
    weather.micro_weather_station:
      state: "sunny"  # Valid weather condition
      attributes:
        temperature: float  # Numeric value
        humidity: float     # 0-100 range
-       forecast: list      # Array of forecast data
    ```
 
 ### Getting Help

@@ -1,100 +1,51 @@
 # Weather Detection Algorithm
 
-This document explains how the Micro Weather Station determines weather conditions from your real sensor data.
+How the integration turns your sensor readings into the current weather condition. For the forecast, see [WEATHER_FORECAST_ALGORITHM](WEATHER_FORECAST_ALGORITHM.md). For changes between versions, see the [CHANGELOG](CHANGELOG.md).
 
-## Algorithm Overview
+## Overview
 
-The weather detection system uses a sophisticated modular architecture with specialized analyzers to process sensor data and determine accurate weather conditions. The system combines meteorological principles, atmospheric physics, and machine learning-like pattern recognition.
+| Module | Role |
+| ------ | ---- |
+| `weather_detector.py` | Reads the sensors, runs the analyzers, builds the weather data |
+| `history.py` | Reloads the last 48 hours of readings from the Home Assistant recorder |
+| `analysis/core.py` | Decides the condition by priority |
+| `analysis/atmospheric.py` | Sea-level pressure, fog score, wind direction |
+| `analysis/solar.py` | Clear-sky model, cloud cover, stability of the condition |
+| `analysis/trends.py` | 48-hour history, trends, pressure system, storm probability |
+| `meteorological_constants.py` | Thresholds used below |
 
-### Detection System Architecture
+The analysis works in °F, inHg, mph and in/h. Readings in other units are converted first.
 
-The detection subsystem is organized into specialized modules:
+## Order of Checks
 
-1. **Core Condition Analyzer** (`analysis/core.py`): Priority-based weather condition determination
-2. **Atmospheric Analyzer** (`analysis/atmospheric.py`): Pressure systems, fog detection, and storm probability
-3. **Solar Analyzer** (`analysis/solar.py`): Cloud cover analysis using solar radiation
-4. **Trends Analyzer** (`analysis/trends.py`): Historical data analysis and pattern recognition
+The first match wins:
 
-The main coordination is handled by `weather_analysis.py`, which orchestrates these specialized analyzers, and `weather_detector.py`, which combines analysis with forecasting to provide complete weather information.
+1. **Lightning sensor**: a recent strike nearby
+2. **Precipitation**: rain, snow, or a thunderstorm with rain
+3. **Fog**
+4. **Strong wind** without precipitation
+5. **Daytime sky**: sunny, partly cloudy or cloudy, or windy under a clear sky
+6. **Twilight**
+7. **Night sky**: clear night, partly cloudy or cloudy
 
-_For version-specific improvements and changes, see the [CHANGELOG](CHANGELOG.md)._
+### 1. Lightning Sensor
 
-## Module Responsibilities
+Used when a strike count and a distance sensor are both configured.
 
-### Core Condition Analyzer (`analysis/core.py`)
+```
+IF strikes ≥ 1 AND distance ≤ 25 miles AND last strike ≤ 30 minutes ago:
+    → "lightning-rainy" if rain_rate > 0.01 in/h or rain_state is wet
+    → "lightning" otherwise
+```
 
-The core analyzer implements the priority-based weather condition detection system. It processes inputs from other analyzers and determines the final weather condition using a sophisticated decision tree.
+The time sensor is optional, but without it an old strike keeps counting. While these sensors report, thunderstorms are never guessed from wind and pressure.
 
-**Key Functions:**
-
-- Determines weather condition priority order
-- Processes precipitation data (rain rate, moisture sensors)
-- Evaluates fog scores from atmospheric analyzer
-- Integrates cloud cover data from solar analyzer
-- Applies meteorological rules for condition classification
-
-### Atmospheric Analyzer (`analysis/atmospheric.py`)
-
-Handles all atmospheric pressure and fog-related analysis.
-
-**Key Functions:**
-
-- Calculates sea-level pressure with altitude corrections
-- Detects fog conditions using unified scoring system (0-100 points)
-- Analyzes pressure trends (3-hour and long-term)
-- Calculates storm probability based on pressure patterns
-- Processes wind data for direction trends and stability
-
-### Solar Analyzer (`analysis/solar.py`)
-
-Processes solar radiation data to determine cloud cover and sky conditions.
-
-**Key Functions:**
-
-- Estimates cloud cover percentage using solar radiation
-- Calculates clear-sky theoretical radiation models
-- Computes solar elevation and air mass
-- Applies historical weather bias for improved accuracy
-- Handles low-elevation edge cases (sunrise/sunset)
-
-### Trends Analyzer (`analysis/trends.py`)
-
-Manages historical weather data and identifies patterns.
-
-**Key Functions:**
-
-- Stores circular buffer of sensor readings
-- Calculates linear regression trends
-- Computes statistical volatility
-- Handles circular statistics for wind direction
-- Detects recurring patterns and anomalies
-
-## Weather Condition Detection Logic
-
-### Priority-Based Detection System
-
-The core analyzer implements a comprehensive 7-priority system with meteorological principles to analyze sensor data and determine accurate weather conditions. Each priority level has specific scientific criteria and thresholds to ensure accurate weather detection.
-
-**Priority Order (Highest to Lowest):**
-
-1. **Active Precipitation** - Rain/snow takes precedence over all conditions
-2. **Fog Conditions** - Critical for safety, uses unified scoring system (0-100 points)
-3. **Severe Weather** - Thunderstorms, lightning, gale-force winds without precipitation
-4. **Daytime Cloud Cover** - Sunny, partly cloudy, or cloudy based on solar radiation analysis
-5. **Windy Conditions** - **Only applies on sunny days** (cloudy + wind = cloudy, not windy)
-6. **Twilight Conditions** - Dawn/dusk transitional periods
-7. **Nighttime Conditions** - Clear night, partly cloudy night, or cloudy night, carried over from the late-afternoon sky
-
-**Key Principle:** Higher priority conditions override lower priority conditions. For example, rain overrides fog, fog overrides cloudy, and windy only applies when skies are clear (not when cloudy).
-
-#### Priority 1: Active Precipitation (Highest Priority)
-
-**Smart Moisture Analysis:**
+### 2. Precipitation
 
 ```
 IF rain_rate > 0.01 in/h:
     → Rain or snow
-ELIF rain_state = "wet" AND NOT explained by something else:
+ELIF rain_state is wet AND NOT explained by something else:
     → Rain or snow (drizzle can stay below what the rate sensor measures)
 ```
 
@@ -110,862 +61,217 @@ ELSE (rate below 0.005 in/h):
 
 Real drizzle in calm, very humid air looks the same as dew and is not reported. A sensor that dries slowly after rain can keep showing rain at night or under cloud.
 
-**Precipitation Classification:**
+**Type:**
 
 ```
-IF outdoor_temp ≤ 32°F:
-    → "snowy" (any precipitation at freezing temps)
-ELIF no lightning sensor AND ((pressure < 29.50 inHg AND wind_speed ≥19mph AND rain_rate > 0.1) OR (pressure < 29.50 inHg AND is_very_gusty AND rain_rate > 0.25) OR severe turbulence with rain):
-    → "lightning-rainy" (thunderstorm/severe weather with precipitation)
-ELIF rain_rate ≥ 0.25 in/h:
-    → "pouring" (heavy rain)
-ELIF rain_rate ≥ 0.1 in/h:
-    → "rainy" (moderate rain)
-ELSE:
-    → "rainy" (light rain/drizzle)
+IF outdoor_temp ≤ 32°F:                → "snowy"
+ELIF thunderstorm (see below):         → "lightning-rainy"
+ELIF rain_rate ≥ 0.25 in/h:            → "pouring"
+ELSE:                                  → "rainy"
 ```
 
-#### Priority 3: Severe Weather Conditions (No Precipitation)
+**Thunderstorm guess** (only without a lightning sensor), any of:
+
+- pressure < 29.50 inHg, wind ≥ 19 mph and rain > 0.1 in/h
+- pressure < 29.50 inHg, gust factor > 2 and rain > 0.25 in/h
+- rain > 0.05 in/h with gusts above 40 mph, or with a gust factor > 3 and gusts above 20 mph
+
+The gust factor is the gust speed divided by the wind speed. Low pressure alone is not enough, because deep lows mostly bring steady rain.
+
+### 3. Fog
+
+Fog is scored from humidity, dewpoint spread, wind and sunlight.
+
+| Factor | Points |
+| ------ | ------ |
+| Humidity | ≥98%: 40, ≥95%: 30, ≥92%: 20, ≥88%: 10 |
+| Dewpoint spread | ≤0.5°F: 30, ≤1°F: 25, ≤2°F: 15, ≤3°F: 5 |
+| Wind | ≤2 mph: 15, ≤5 mph: 10, ≤8 mph: 5, stronger: −10 |
+| Solar radiation, day | <50 W/m²: 15, <150: 10, <300: 5, more: −15 |
+| Solar radiation, night | above 50 W/m²: −15 |
+| Warm and saturated, day only | above 40°F, humidity ≥95%, spread ≤2°F: 5 |
+| Night | −10, because humid air is normal at night |
 
 ```
-IF wind_speed ≥ 32mph OR wind_gust > 40mph:
+IF score ≥ 70:                                        → "fog"
+ELIF score ≥ 55 AND spread ≤ 2°F:                     → "fog"
+ELIF score ≥ 45 AND humidity ≥ 95% AND spread ≤ 1°F:  → "fog"
+```
+
+Fog is ruled out beforehand when it is too bright for fog, or in the early evening after a clear day.
+
+### 4. Strong Wind
+
+```
+IF wind_speed ≥ 32 mph OR wind_gust > 40 mph:
     → "windy"
 ```
 
-Wind and pressure alone never produce "lightning". A dry thunderstorm is only reported by a lightning sensor, and when one is configured the thunderstorm guess above is switched off.
+Wind and pressure alone never produce `lightning`.
 
+### 5. Daytime Sky
 
-#### Priority 2: Fog Conditions (Critical for Safety)
-
-**Unified Fog Scoring System (0-100 Points):**
-
-The system uses a sophisticated scoring algorithm to detect fog conditions, replacing the previous overlapping detection methods with a unified approach that considers multiple meteorological factors:
-
-**Scoring Breakdown:**
-
-1. **Humidity Factor (0-40 points)** - Most important for fog formation
-
-   - ≥98%: 40 points (extremely high - dense fog likely)
-   - ≥95%: 30 points (very high - fog probable)
-   - ≥92%: 20 points (high - fog possible)
-   - ≥88%: 10 points (moderately high - marginal fog conditions)
-   - <88%: 0 points (too low for fog)
-
-2. **Temperature-Dewpoint Spread Factor (0-30 points)** - Saturation indicator
-
-   - ≤0.5°F: 30 points (nearly saturated - fog very likely)
-   - ≤1.0°F: 25 points (very close - fog likely)
-   - ≤2.0°F: 15 points (close - fog possible)
-   - ≤3.0°F: 5 points (marginal - light fog/mist possible)
-   - > 3.0°F: 0 points (too large for fog)
-
-3. **Wind Factor (0-15 points)** - Formation vs. dispersal
-
-   - ≤2 mph: 15 points (calm - ideal for dense fog)
-   - ≤5 mph: 10 points (light - fog can persist)
-   - ≤8 mph: 5 points (moderate - fog may form but lighter)
-   - > 8 mph: -10 points (strong winds disperse fog)
-
-4. **Solar Radiation Factor (0-15 points)** - Time of day and fog density
-
-   - **Daytime (is_daytime=True):**
-     - <50 W/m²: 15 points (very low - dense fog blocking sun)
-     - <150 W/m²: 10 points (low - moderate fog or heavy overcast)
-     - <300 W/m²: 5 points (reduced - light fog or overcast)
-     - ≥300 W/m²: 0 points (normal radiation - no fog indicated)
-   - **Nighttime (is_daytime=False):**
-     - ≤2 W/m²: 10 points (no radiation - consistent with night fog)
-     - ≤10 W/m²: 5 points (minimal - twilight or light pollution)
-     - > 10 W/m²: -5 points (unexpected daytime radiation at night)
-
-5. **Temperature Bonus (0-5 points)** - Evaporation fog indicator
-   - Temp >40°F AND humidity ≥95% AND spread ≤2°F: +5 points
-
-**Fog Detection Thresholds:**
+It is daytime when solar radiation > 5 W/m², or light > 50 lx, or UV > 0.1. Without any of these readings, the sun being above the horizon is used.
 
 ```
-IF fog_score ≥70:
-    → Dense fog (very high confidence)
-ELIF fog_score ≥55 AND dewpoint_spread ≤2.0°F:
-    → Moderate fog (high confidence, requires tight spread confirmation)
-ELIF fog_score ≥45 AND humidity ≥95%:
-    → Light fog/mist (marginal conditions with very high humidity required)
-ELSE:
-    → No fog
+IF cloud_cover ≤ 30%:     → "sunny"
+ELIF cloud_cover ≤ 60%:   → "partlycloudy"
+ELSE:                     → "cloudy"
 ```
 
-**Fog Pre-Validation (Version 4.0.0):**
+**Windy** replaces `sunny` when the wind is at least 19 mph, or at least 8 mph with a gust factor > 2 and gusts above 15 mph. Under cloud the sky condition is kept.
 
-Before calculating fog scores, the system performs quick pre-validation checks to avoid unnecessary fog analysis:
+With a sun sensor but no solar, lux or UV readings, the daytime sky is guessed from humidity, dewpoint spread and pressure.
 
-```
-IF humidity < 88%:
-    → Skip fog analysis (humidity too low for fog formation)
+**With neither a light sensor nor a sun sensor, day and night cannot be told apart.** The night rules below are then used all day, so noon can read `clear-night`. Set the sun sensor to `sun.sun` to avoid this.
 
-IF is_daytime AND solar_radiation > expected_min_radiation:
-    → Skip fog analysis (solar radiation too high - fog would suppress it)
-    → expected_min_radiation = min(200 W/m², solar_elevation × 8)
-```
+### 6. Twilight
 
-This prevents false fog detection on humid but clear mornings where solar radiation indicates clear skies.
+With a little light left (solar radiation above 1 W/m² or light above 10 lx) but below the daytime limits, the condition is normally `cloudy`.
 
-**Fog Types Detected:**
-
-This unified scoring system naturally handles all fog types without separate overlapping conditions:
-
-- **Dense/Radiation Fog**: Very high humidity + minimal spread + calm winds + low/no solar radiation (score: 70-100)
-- **Advection Fog**: High humidity + moderate spread + light-to-moderate winds (score: 55-70)
-- **Evaporation Fog**: High humidity + temperature bonus after rain (score: 55-75)
-- **Daytime Fog**: Sun shining through fog layer - high humidity + tight spread + suppressed solar radiation (score: 60-90)
-
-**Benefits of Unified Scoring:**
-
-- **Eliminates Overlapping Conditions**: No conflicts between fog types
-- **Smoother Transitions**: Gradual fog detection as conditions evolve
-- **Better Edge Case Handling**: Properly weights all factors simultaneously
-- **Enhanced Accuracy**: More nuanced fog detection across varying conditions
-- **Consistent Thresholds**: Single scoring system for all fog scenarios
-
-#### Priority 4: Daytime Conditions (Cloud Cover Analysis)
-
-**Daytime Detection:** `solar_radiation > 5 W/m² OR solar_lux > 50 lx OR uv_index > 0.1`
-
-**Cloud Cover Analysis:**
-
-```
-IF cloud_cover ≤30%:
-    → "sunny"
-ELIF cloud_cover ≤60%:
-    → "partly_cloudy"
-ELIF cloud_cover ≤85%:
-    → "cloudy"
-ELSE:
-    → "cloudy" (overcast)
-```
-
-**Important Note:** Cloud cover thresholds were adjusted to be more conservative (version 4.0.0 improvement):
-
-- Sunny threshold increased from 20% to 30% to avoid false sunny reports on partly cloudy days
-- Partly cloudy threshold increased from 50% to 60% for better gradation
-- Cloudy threshold increased from 75% to 85% for more accurate overcast detection
-
-#### Priority 5: Windy Conditions (Only on Sunny Days)
-
-**Critical Behavior:** Windy condition **only applies when skies are clear/sunny** with strong winds. If it's cloudy or partly cloudy, the system reports the cloud condition (not windy), even with strong winds. This ensures accurate weather representation - cloudy with wind is still "cloudy", not "windy".
-
-```
-IF final_daytime_condition == "sunny" AND (wind_speed ≥19mph OR (very_gusty AND wind_speed ≥8mph)):
-    → "windy" (override sunny with windy only when clear skies + strong winds)
-ELSE:
-    → Return cloud condition (cloudy/partly_cloudy) - DO NOT override with windy
-```
-
-**Why This Matters:**
-
-- **Cloudy + Wind = Cloudy** (not windy) - Users need to know about cloud cover
-- **Sunny + Wind = Windy** - Clear skies make wind the dominant weather feature
-- **Prevents Confusion**: Avoids scenarios like "windy" when it's actually overcast and stormy
-
-**Solar Elevation Enhancement:** When sun sensor is configured, cloud cover calculations are adjusted based on solar elevation angle, providing more accurate daytime weather detection throughout the day.
-
-**Solar Elevation Estimation (Version 4.0.0):**
-
-When no sun sensor is configured, the system estimates solar elevation based on radiation intensity:
-
-```
-IF solar_radiation ≥ 800 W/m²:
-    → Estimated elevation: 60° (high sun)
-ELIF solar_radiation ≥ 500 W/m²:
-    → Estimated elevation: 45° (mid-day sun)
-ELIF solar_radiation ≥ 200 W/m²:
-    → Estimated elevation: 25° (morning/afternoon sun)
-ELSE:
-    → Estimated elevation: 15° (early morning/late afternoon)
-```
-
-This provides more accurate cloud cover calculations even without explicit sun sensor data.
-
-**Sensor Validation and Safety Checks (Version 3.0.0):**
-
-The system now includes comprehensive sensor validation to ensure accurate cloud cover calculations:
-
-```
-ZENITH_MAX_RADIATION_BOUNDS = (800, 2000)  # W/m² expected range
-
-IF zenith_max_radiation < 800 OR zenith_max_radiation > 2000:
-    → Log warning: "Sensor miscalibration detected: zenith_max_radiation X W/m² outside expected range 800-2000 W/m²"
-    → Use fallback value of 1000 W/m²
-    → Continue with degraded but functional cloud cover analysis
-```
-
-This prevents false weather readings from miscalibrated solar sensors while maintaining system functionality.
-
-#### Priority 6: Twilight Conditions
-
-**Twilight Detection:** `(10 lx < solar_lux < 100 lx) OR (1 W/m² < solar_radiation < 50 W/m²)`
-
-```
-IF solar_lux > 50 lx AND pressure normal:
-    → "partly_cloudy"
-ELSE:
-    → "cloudy"
-```
-
-#### Priority 7: Nighttime Conditions
-
-**Nighttime Detection:** All solar sensors ≤ threshold values
+### 7. Night Sky
 
 ```
 IF daytime cloud readings exist from the last 16 hours:
     evening_cloud = mean cloud cover over the last 3 hours of usable daylight
     IF evening_cloud ≤ 12%:   → "clear-night"
-    ELIF evening_cloud ≤ 25%: → "partly_cloudy"
+    ELIF evening_cloud ≤ 25%: → "partlycloudy"
     ELSE:                     → "cloudy"
-ELIF humidity > 90:
+ELIF humidity > 90%:
     → "cloudy"
-ELIF humidity < 75 (or < 60 when pressure_low):
+ELIF humidity < 75% (or < 60% when pressure < 29.80 inHg):
     → "clear-night"
 ELSE:
-    → "partly_cloudy"
+    → "partlycloudy"
 ```
 
-Station sensors cannot see the sky after dark, so the best available estimate is that the late-afternoon sky persists. Only readings with the sun at least 10° up are used, which requires a sun/elevation sensor, and rain counts as 100% cloud. The humidity and pressure rules are a rough fallback for stations without solar readings, or after a restart at night.
+Station sensors cannot see the sky after dark, so the best available estimate is that the late-afternoon sky persists. Only readings with the sun at least 10° up are used, which requires a sun sensor, and rain counts as 100% cloud. The humidity and pressure rules are a rough fallback.
 
 The limits are lower than the daytime ones because this cloud cover is really lost sunlight, which understates broken cloud: 12% lost corresponds to about half the sky covered.
 
 **Expected accuracy:** in a 2025 backtest at four US airports this matched the observed night sky about 58% of the time, against about 20% for the previous pressure-based rules. Clouds that arrive after sunset cannot be detected.
 
-## Hysteresis and Condition Stability
+## Cloud Cover
 
-The weather detection system implements **enhanced hysteresis** to prevent rapid oscillation between weather conditions, ensuring a stable and reliable user experience. Weather conditions can fluctuate rapidly due to sensor noise, brief weather events, or transitional periods, but the hysteresis mechanism filters out these false changes while allowing responsive updates for significant weather changes.
+### Clear-Sky Radiation
 
-### How Hysteresis Works
-
-**Condition Stability Check (Version 4.4.x):**
+Cloud cover compares the measured radiation with what a clear sky would give at the current sun height (Haurwitz, 1945):
 
 ```
-IF new_condition ≠ current_condition:
-    → IF the last 2 readings ALSO proposed new_condition:
-        → Allow the change (sustained-proposal acceptance — bounds how long
-          a persistent disagreement can be suppressed to 3 readings)
-    → ELSE compare cloud cover against the BASELINE — the cloud cover
-      recorded when current_condition was last established (the start of
-      the current condition run), NOT the previous reading:
-
-        IF |current_cloud_cover − baseline| ≥ transition threshold:
-            → Allow the change
-        ELSE:
-            → Keep current_condition (record the rejected proposal)
+clear_sky_max = zenith_max_radiation × season × sin(e) × exp(0.057 × (1 − 1 / sin(e)))
+season        = 1 + 0.033 × cos(2π × (day_of_year − 4) / 365.25)
 ```
 
-**Why the baseline matters:** comparing against the *previous reading*
-ratchets the comparison point forward every cycle, so a gradual change
-(a few percent per update — normal cloud build-up) could never cross the
-threshold and the condition would stay stale indefinitely (issue #51).
-Measuring from the start of the condition run means slow drifts
-accumulate until they legitimately cross the threshold.
+`e` is the solar elevation. The season term follows the distance to the sun: +3.3% in early January, −3.3% in early July.
 
-**Transition-Specific Thresholds:**
+**Zenith Max Radiation** (default 1000 W/m²) is what your sensor would read under a clear sky with the sun directly overhead. **Most sensors should stay near 1000 W/m².** Raise it only if the log suggests it on clear days. That hint is given only with the sun at least 30° up. If the value is too high, clear skies read as partly cloudy.
 
-```
-sunny → partlycloudy: 15%      partlycloudy → sunny: 12%
-partlycloudy → cloudy: 15%     cloudy → partlycloudy: 12%
-sunny → cloudy: 25%            cloudy → sunny: 20%
-other transitions: 10%
-```
+### Solar Elevation
 
-A separate rate limiter (`_apply_cloud_cover_hysteresis`) caps the cloud
-cover value itself to a 30-point change per reading when the raw jump
-exceeds 40 points, smoothing sensor glitches without blocking real
-transitions.
+The sun sensor gives the exact sun height, either from `sun.sun` or from a sensor that reports degrees. Without one, it is estimated from the radiation, which is much less accurate:
 
-### Major Changes (Immediate Transitions)
+| Solar radiation | Assumed elevation |
+| --------------- | ----------------- |
+| > 600 W/m² | 60° |
+| > 300 W/m² | 45° |
+| > 100 W/m² | 25° |
+| lower | 15° |
 
-Certain weather condition transitions are considered **major changes** that should occur immediately, regardless of hysteresis, because they represent significant weather events that users need to know about right away:
+### Combining the Sensors
 
-**Severe Weather Transitions (Immediate):**
-
-- **Thunderstorms**: `sunny ↔ lightning-rainy`, `clear-night ↔ lightning-rainy`, `fog ↔ lightning-rainy`
-- **Heavy Rain**: `sunny ↔ pouring`, `clear-night ↔ pouring`, `fog ↔ pouring`
-- **Snow**: `sunny ↔ snowy`, `clear-night ↔ snowy`, `fog ↔ snowy`
-- **Lightning**: `sunny ↔ lightning`, `clear-night ↔ lightning`, `fog ↔ lightning`
-- **High Winds**: `sunny ↔ windy`, `clear-night ↔ windy`, `fog ↔ windy`
-
-**Why Major Changes Matter:**
-
-Severe weather conditions like thunderstorms, heavy rain, snow, lightning, and high winds can develop or dissipate rapidly. Users need immediate notification of these changes for safety and planning purposes. The hysteresis would normally delay these transitions, but the major_changes mechanism ensures critical weather alerts are delivered promptly.
-
-**Normal Conditions (Require Stability):**
-
-Transitions between normal weather conditions (sunny ↔ partly_cloudy ↔ cloudy, etc.) require the new condition to be observed multiple times before changing, preventing flickering between states due to temporary sensor variations or brief weather fluctuations.
-
-### Extreme Jump Prevention
-
-**Cloud Cover Hysteresis (Version 3.0.0 Enhancement):**
-
-The system now implements **cloud cover change limiting** to prevent unrealistic condition jumps:
+Each sensor gives its own estimate:
 
 ```
-MAX_CLOUD_COVER_CHANGE = 30%  # Maximum allowed change per update
-
-IF |new_cloud_cover - previous_cloud_cover| > MAX_CLOUD_COVER_CHANGE:
-    → Keep previous_condition
-    → Log extreme jump prevention
+solar_cloud = 100 − solar_radiation / clear_sky_max × 100     (15-minute average)
+lux_cloud   = 100 − solar_lux / (clear_sky_max × 120) × 100
+uv_cloud    = 100 − uv_index / clear_sky_uv × 100
 ```
 
-This prevents scenarios where brief sensor noise or rapid cloud movement causes the weather to jump from "sunny" to "cloudy" in a single update, providing more stable and realistic weather reporting.
+They are combined with weights 0.80 (radiation), 0.15 (lux) and 0.05 (UV). Missing sensors are left out and the weights rescaled. UV is ignored when it differs from the radiation estimate by more than 30 points. When radiation is 10 W/m² or less, lux and UV are used alone.
 
-### Benefits of Enhanced Hysteresis
+With the sun below 15° and very little light, fixed values of 85%, 70% or 40% are used, reduced if the last 6 hours were mostly clear.
 
-1. **Stable Display**: Weather cards don't flicker between conditions
-2. **Realistic Updates**: Prevents extreme jumps while allowing responsive changes
-3. **Reliable Alerts**: Important weather changes still trigger immediately
-4. **Noise Reduction**: Filters out sensor noise and brief weather variations
-5. **User Experience**: Provides consistent, trustworthy weather information
+When there is enough pressure history, a falling barometer then adds cloud and a rising one removes some (−40 to +35 points).
 
-## Pressure Analysis System
+### Stability
 
-**Meteorologically Accurate Thresholds:**
+- The cloud cover value moves by at most 30 points per update when the raw change is more than 40 points.
+- A new condition must be backed by a real change in cloud cover since the current condition began:
 
-- **Very High Pressure**: >30.20 inHg (high pressure system)
-- **High Pressure**: >30.00 inHg (above normal)
-- **Normal Pressure**: 29.80-30.20 inHg (normal range)
-- **Low Pressure**: <29.80 inHg (low pressure system)
-- **Very Low Pressure**: <29.50 inHg (storm system)
-- **Extremely Low Pressure**: <29.20 inHg (severe storm)
+| Change | Cloud cover change needed |
+| ------ | ------------------------- |
+| sunny → partly cloudy | 15 |
+| partly cloudy → sunny | 12 |
+| partly cloudy → cloudy | 15 |
+| cloudy → partly cloudy | 12 |
+| sunny → cloudy | 25 |
+| cloudy → sunny | 20 |
 
-## Altitude Correction System
+A condition proposed three times in a row is always accepted. This applies only to the daytime sky: rain, fog, wind and lightning show at once.
 
-The system automatically corrects pressure readings and thresholds based on your geographical elevation above sea level. This ensures accurate weather detection regardless of whether you're at sea level, in the mountains, or anywhere in between.
+## Pressure
 
-**Why Altitude Correction Matters:**
+Condition thresholds, at sea level:
 
-Atmospheric pressure naturally decreases with elevation due to the thinner air mass above higher locations. A pressure reading of 30.00 inHg at 5,000 feet elevation is equivalent to approximately 29.50 inHg at sea level. Without correction, the algorithm would misclassify pressure systems and weather conditions.
+| Level | inHg |
+| ----- | ---- |
+| Extremely low | < 29.20 |
+| Very low (storm) | < 29.50 |
+| Low | < 29.80 |
+| Normal | 29.90 – 30.20 |
+| High | > 30.40 |
 
-**How Altitude Correction Works:**
+### Altitude
 
-1. **Pressure Reading Adjustment**: Station pressure (measured at your location) is converted to sea-level equivalent pressure using the barometric formula
-2. **Threshold Adjustment**: All pressure thresholds are adjusted based on your elevation to maintain meteorological accuracy
-3. **Automatic Configuration**: Altitude is automatically detected from Home Assistant's location settings or can be manually configured
+The altitude setting converts **station (absolute) pressure** to sea level. The thresholds themselves are not changed.
 
-**Barometric Formula Implementation:**
+- If your sensor reports **relative** or **sea-level** pressure, set the altitude to **0**. Otherwise it is corrected twice.
+- The value uses your Home Assistant unit system: feet for US customary, meters otherwise.
+- **On US customary systems, check the suggested value.** It comes from the Home Assistant elevation, which is in meters, but the field expects feet.
+- Pressure trends and the high/low pressure system in the forecast use the reading as it is. With an absolute pressure sensor at altitude they lean toward low pressure.
 
-```
-P₀ = P × (1 - (L × h) / T₀)^{(g × M) / (R × L)}
-```
+## Rain State Sensor
 
-Where:
+The setup form offers `binary_sensor` entities. `on` means wet and `off` means dry. These states are also understood: `wet`, `raining`, `rain`, `precipitation`, `true`, `1`. Anything else counts as dry.
 
-- P₀ = Sea-level pressure
-- P = Station pressure
-- h = Altitude in meters
-- L = Temperature lapse rate (0.0065 K/m)
-- T₀ = Standard temperature (288.15 K)
-- g = Gravitational acceleration (9.80665 m/s²)
-- M = Molar mass of air (0.0289644 kg/mol)
-- R = Universal gas constant (8.31432 J/(mol·K))
+## Visibility
 
-**Threshold Adjustment:**
+Visibility is estimated from the condition, in km:
 
-Pressure thresholds are reduced by approximately 1 hPa (0.0295 inHg) per 8 meters of elevation to account for the thinner atmosphere at higher altitudes.
+| Condition | Visibility |
+| --------- | ---------- |
+| Fog | 0.2 – 2, by humidity |
+| Rain | 15 × 0.7 (× 0.3 above 0.5 in/h), less with wind |
+| Snow | 8 × 0.7 (× 0.3 above 0.5 in/h), less with wind |
+| Thunderstorm with rain | 3 − 2 × rain_rate, at least 0.8 |
+| Clear night | 15 – 25, by humidity |
+| Sunny | 15 – 30, by solar radiation |
+| Partly cloudy, cloudy | 12 – 25, by light or humidity |
 
-**Configuration:**
+## Dewpoint
 
-- **Automatic**: Uses Home Assistant's elevation setting (`hass.config.elevation`)
-- **Manual**: Can be configured in the integration options
-- **Default**: 0 meters (sea level) if not configured
-
-This correction ensures that weather detection accuracy remains consistent across all elevations, from coastal areas to mountain tops.
-
-## Wind Analysis (Enhanced Beaufort Scale)
-
-- **Calm**: <1 mph
-- **Light**: 1-7 mph (light air to light breeze)
-- **Strong**: 19-31 mph (strong breeze to near gale)
-- **Gale**: ≥32 mph (gale force)
-- **Gusty**: gust_factor >1.5 AND wind_gust >10 mph
-- **Very Gusty**: gust_factor >2.0 AND wind_gust >15 mph
-- **Severe Turbulence**: gust_factor >3.0 AND wind_gust >20 mph OR wind_gust >40 mph
-
-**Enhanced Storm Detection:**
-
-Severe turbulence (gust_factor >3.0 with gusts >20 mph, or gusts >40 mph) counts as a thunderstorm only together with rain, and only without a lightning sensor. Without rain, gusts above 40 mph are reported as `windy`.
-
-## Rain State Sensor Requirements
-
-**Important:** The rain_state sensor must be a binary moisture sensor that reports only:
-
-- `"wet"` - when moisture is detected
-- `"dry"` - when no moisture is detected
-
-**Invalid values** (will not work): `"rain"`, `"drizzle"`, `"precipitation"`
-
-## Fog vs Precipitation Detection
-
-A wet `rain_state` with no significant `rain_rate` counts as rain unless dew or leftover water explains it (see Priority 1). When dew explains it, the fog check runs next.
-
-### Dawn/Twilight Handling
-
-The system includes special logic to prevent false fog detection during sunrise/sunset:
-
-- **Twilight Range**: 5-100 W/m² solar radiation
-- **Normal Behavior**: High humidity (even 99%) during dawn is common due to overnight cooling
-- **True Fog**: Only detected if solar radiation is severely suppressed (<15 W/m²) with extreme conditions
-- **Example**: Solar radiation of 22 W/m² at solar elevation 3.7° indicates clear dawn, not fog, even with 99% humidity
-
-## Visibility Estimation Algorithm
-
-Visibility is scientifically estimated based on weather conditions and meteorological data:
-
-**Fog Conditions:**
-
-- Dense fog (dewpoint_spread ≤1°F): 0.3 km
-- Thick fog (dewpoint_spread ≤2°F): 0.8 km
-- Moderate fog (dewpoint_spread ≤3°F): 1.5 km
-- Light fog/mist: 2.5 km
-
-**Precipitation Conditions:**
-
-- Heavy precipitation (≥0.5 in/h): Visibility × 0.3
-- Moderate precipitation (≥0.25 in/h): Visibility × 0.5
-- Light precipitation (≥0.1 in/h): Visibility × 0.7
-- Drizzle: Visibility × 0.85
-- Wind reduces visibility further
-
-**Storm Conditions:**
-
-- With precipitation: 3.0 - (rain_rate × 2) km
-- Dry storm: 8.0 - (wind_gust ÷ 10) km
-
-**Clear Conditions:**
-
-- Clear night (low humidity): 20-25 km
-- Sunny day (high solar): 25-30 km
-- Cloudy conditions: 12-20 km (based on atmospheric clarity)
-
-## Dewpoint Calculation
-
-The system uses the Magnus-Tetens formula for accurate dewpoint calculation:
+The dewpoint sensor is used when there is one. Otherwise it is calculated with the Magnus formula:
 
 ```
-dewpoint_celsius = (b × γ) / (a - γ)
-where γ = (a × temp_celsius) / (b + temp_celsius) + ln(humidity/100)
-a = 17.27, b = 237.7 (Magnus constants)
+γ = 17.27 × T / (237.7 + T) + ln(humidity / 100)
+dewpoint = 237.7 × γ / (17.27 − γ)          (T in °C)
 ```
 
-This is critical for fog detection and humidity analysis.
+## History
 
-## Cloud Cover Analysis
+The last 48 hours of temperature, humidity, pressure, wind, solar radiation and rain rate are kept in memory for trends and for the forecast.
 
-Cloud cover percentage is estimated using solar radiation analysis with solar elevation compensation and intelligent fallback logic for low-light conditions:
+At startup and after a settings change they are reloaded from the Home Assistant recorder, one reading per update interval, and the afternoon's cloud cover is recalculated with the current settings. Sensors excluded from the recorder start empty. While Home Assistant was off, the last known value is assumed.
 
-**Primary Analysis:**
+## Which Sensors Matter
 
-```
-solar_cloud_cover = 100 - (solar_radiation / expected_solar_radiation * 100)
-lux_cloud_cover = 100 - (solar_lux / 100000 * 100)
-uv_cloud_cover = 100 - (uv_index / 11 * 100)
+Only the outdoor temperature is required, but set the sun sensor to `sun.sun` as well: it is always available, and day and night cannot be told apart without it or a light sensor.
 
-Weighted over AVAILABLE sensors, normalized (a missing lux/UV sensor is excluded — it must not read as 100% cloud):
-  all sensors: solar_radiation × 0.8 + solar_lux × 0.15 + uv_index × 0.05
-```
-
-**Intelligent Weighting (adapts to sensor availability):**
-
-```
-When UV sensor working (uv_index > 0):
-  solar_radiation × 0.8 + solar_lux × 0.15 + uv_index × 0.05
-
-When UV sensor faulty/unavailable (uv_index = 0):
-  solar_radiation × 0.85 + solar_lux × 0.15
-
-Lux-only fallback (when solar radiation < 10 W/m²):
-  solar_lux × 0.9 + uv_index × 0.1 (if UV available)
-  solar_lux only (if UV unavailable)
-
-UV-only fallback (when solar < 10 W/m² and lux < 1000):
-  uv_index only
-```
-
-**Low Solar Radiation Fallback Logic:**
-
-```
-IF solar_radiation < 50 W/m² AND solar_lux < 5000 lx AND uv_index = 0:
-    → 85% cloud cover (heavy overcast conditions)
-ELIF solar_radiation < 100 W/m² AND solar_lux < 10000 lx:
-    → 70% cloud cover (mostly cloudy conditions)
-ELIF solar_radiation < 200 W/m² AND solar_lux < 20000 lx AND uv_index < 1:
-    → 40% cloud cover (partly cloudy fallback when data is inconclusive)
-```
-
-### Historical Weather Bias Correction
-
-**Revolutionary Sunrise/Sunset Accuracy Enhancement:**
-
-The historical weather bias correction introduces intelligent analysis to prevent false cloudy readings during dawn and dusk when solar radiation naturally drops but atmospheric conditions remain clear. This breakthrough technology analyzes recent weather patterns to determine if skies have been predominantly clear, then applies appropriate bias adjustments to cloud cover calculations.
-
-#### How Historical Bias Correction Works
-
-**Algorithm Flow:**
-
-1. **Historical Analysis**: Examines weather conditions from the last 6 hours
-2. **Clear Percentage Calculation**: Determines what percentage of recent time showed clear/sunny conditions
-3. **Bias Strength Assessment**: Combines clear percentage with pressure trends and system analysis
-4. **Morning Conservatism**: Applies more conservative bias during morning hours when only nighttime data is available
-5. **Cloud Cover Adjustment**: Reduces estimated cloud cover when historical bias indicates clear conditions
-
-**Bias Calculation Formula:**
-
-```python
-# Base bias from clear condition percentage
-base_bias = min(1.0, clear_percentage / 100.0)
-
-# Pressure system boost
-if pressure_system == "high_pressure":
-    pressure_boost = 0.2
-elif pressure_system == "normal":
-    pressure_boost = 0.1
-
-# Rising pressure boost (clearing conditions)
-if long_term_trend > 1.0:  # hPa/24h
-    trend_boost = 0.15
-
-# Combined bias strength
-bias_strength = min(1.0, base_bias + pressure_boost + trend_boost)
-
-# Morning conservatism (reduce bias when only nighttime data available)
-if is_morning and bias_strength > 0.5:
-    bias_strength = max(0.5, bias_strength * 0.8)
-```
-
-**Cloud Cover Adjustment Application:**
-
-```python
-if historical_bias["bias_strength"] > 0.7:  # Strong clear bias
-    bias_adjustment = -50.0 * bias_strength  # Reduce cloud cover by up to 50%
-elif historical_bias["bias_strength"] > 0.5:  # Moderate clear bias
-    bias_adjustment = -30.0 * bias_strength  # Reduce cloud cover by up to 30%
-
-# Apply adjustment to fallback cloud cover estimates
-cloud_cover = max(0.0, cloud_cover + bias_adjustment)
-```
-
-#### Morning vs Evening Handling
-
-**Morning Conservatism:** During morning hours (before noon), the algorithm applies more conservative bias adjustments since only nighttime weather data is available for historical analysis. This prevents over-correction when daytime conditions haven't been established yet.
-
-**Evening Flexibility:** During evening hours, full bias strength is applied since both daytime and nighttime conditions are available for analysis.
-
-#### Pressure System Integration
-
-**High Pressure Systems:** Automatically boost bias strength when high pressure systems are detected, as these typically indicate clear atmospheric conditions.
-
-**Rising Pressure Trends:** Additional bias boost when pressure is rising over 24 hours, indicating clearing weather patterns.
-
-#### Technical Benefits
-
-- **Eliminates False Cloudy Readings:** Prevents weather cards from showing "cloudy" during clear dawn/dusk periods
-- **Maintains Accuracy:** Only applies corrections when historical data strongly supports clear conditions
-- **Pressure-Aware:** Incorporates barometric pressure analysis for enhanced reliability
-- **Time-of-Day Intelligence:** Applies appropriate conservatism based on available historical data
-- **Seamless Integration:** Works transparently within existing cloud cover calculation framework
-
-#### Real-World Impact
-
-**Before Enhancement:**
-
-- Clear summer mornings often showed "cloudy" due to low solar elevation
-- Weather cards displayed inaccurate conditions during twilight hours
-- Users experienced confusing condition changes at sunrise/sunset
-
-**After Enhancement:**
-
-- Accurate weather detection throughout the entire day
-- Stable, reliable condition reporting during transitional lighting
-- Enhanced user experience with trustworthy weather information
-- Scientific accuracy maintained through meteorological validation
-
-This breakthrough feature represents a significant advancement in home weather station accuracy, providing professional-grade weather detection that accounts for the complex interplay between solar positioning, atmospheric conditions, and historical weather patterns.
-
-### Astronomical Clear-Sky Radiation Calculations
-
-The system uses advanced astronomical calculations to determine the theoretical maximum solar radiation under clear sky conditions, accounting for Earth's elliptical orbit and atmospheric effects.
-
-**Solar Constant Variation (Earth-Sun Distance):**
-
-Earth's orbit is elliptical, causing the solar constant to vary by ±3.3% throughout the year:
-
-```
-solar_constant_variation = 1 + 0.033 × cos(2π × (day_of_year - 4) / 365.25)
-```
-
-- **Day 4 (January 4)**: Closest to sun (+3.3% solar constant)
-- **Day 186 (July 4)**: Farthest from sun (-3.3% solar constant)
-- **Base solar constant**: 1366 W/m² at 1 AU (Earth-Sun distance)
-
-**Clear-Sky Radiation (Haurwitz 1945):**
-
-```
-clear_sky_max = zenith_max_radiation × solar_constant_variation ×
-                sin(e) × exp(0.057 × (1 - 1 / sin(e)))
-```
-
-where `e` is the solar elevation. The shape equals 1 at zenith, so `zenith_max_radiation` is the clear-sky reading with the sun overhead.
-
-**Local Calibration and Seasonal Impact:**
-
-The system uses a configurable zenith maximum solar radiation (default 1000 W/m²) adjusted for seasonal variations. This can be calibrated for your specific sensor and location using the config flow:
-
-```
-calibrated_max_radiation = zenith_max_radiation × solar_constant_variation ×
-                          astronomical_scaling
-```
-
-Where `zenith_max_radiation` is user-configurable and `astronomical_scaling` is the clear-sky shape above. **Most sensors should stay near 1000 W/m².** Raise it only if the log suggests it on clear days; that hint is given only with the sun at least 30° up.
-
-**Seasonal Radiation Variations:**
-
-- **January 4**: ~887 W/m² maximum at 60° elevation
-- **July 4**: ~830 W/m² maximum at 60° elevation
-- **Spring/Fall**: Intermediate values based on Earth-Sun distance
-
-**Impact on Cloud Cover Detection:**
-
-Seasonal variations ensure accurate cloud cover percentages year-round:
-
-```
-cloud_cover = 100 - (actual_solar_radiation / seasonal_max_radiation × 100)
-```
-
-- **Winter**: Same solar radiation gives higher cloud cover % (more conservative)
-- **Summer**: Same solar radiation gives lower cloud cover % (less conservative)
-- **Result**: More accurate weather condition detection throughout the year
-
-**Solar Elevation Compensation:**
-
-The system uses solar elevation data (from sun sensor) to calculate expected solar radiation:
-
-```
-expected_solar_radiation = max_solar_radiation × sin(solar_elevation)
-```
-
-- **Higher elevation** = More expected solar radiation (better cloud cover accuracy)
-- **Lower elevation** = Less expected solar radiation (accounts for sun angle)
-- **Fallback**: 45° elevation if sun sensor not configured
-
-**Geographic Seasonal Adjustment:**
-
-Solar radiation expectations are adjusted based on:
-
-- **Month of year**: Different solar intensity by season
-- **Latitude**: Higher latitudes have more extreme seasonal variations
-- **Northern/Southern hemisphere**: Seasons are flipped in southern hemisphere
-
-This provides more accurate cloud cover percentages throughout the day and year, accounting for the sun's position and seasonal variations.
-
-## Astronomical Cloud Cover Analysis (Version 2.2.0)
-
-Version 2.2.0 introduces revolutionary astronomical cloud cover detection using scientific principles for unprecedented accuracy, especially during early morning, late afternoon, and low-sun-angle conditions where traditional fixed-threshold methods fail.
-
-### Breakthrough Technology Overview
-
-The astronomical cloud cover analysis replaces fixed thresholds with dynamic calculations based on:
-
-- **Theoretical clear-sky radiation** using solar elevation and astronomical principles
-- **Relative percentage thresholds** instead of absolute values (30%, 20%, etc.)
-- **Intelligent fallback logic** that only applies when astronomical calculations are unreliable (<15° solar elevation)
-- **Scientific precision** employing meteorological principles for superior weather condition detection
-
-### Solar Elevation Integration
-
-**Dynamic Expected Radiation Calculation:**
-
-```
-expected_solar_radiation = theoretical_clear_sky_max × sin(solar_elevation)
-```
-
-- **Higher solar elevation** = More expected radiation (better cloud cover accuracy)
-- **Lower solar elevation** = Less expected radiation (accounts for sun angle effects)
-- **Real-time adjustment** = Cloud cover percentages adapt throughout the day
-
-### Relative Threshold System
-
-**Traditional Fixed Thresholds (Before 2.2.0):**
-
-- Heavy overcast: solar_radiation < 200 W/m²
-- Mostly cloudy: solar_radiation < 100 W/m²
-- Partly cloudy: solar_radiation < 50 W/m²
-
-**Astronomical Relative Thresholds (Version 2.2.0):**
-
-- Heavy overcast: solar_radiation < 30% of expected clear-sky radiation
-- Mostly cloudy: solar_radiation < 20% of expected clear-sky radiation
-- Partly cloudy: solar_radiation < 10% of expected clear-sky radiation
-
-### Theoretical Clear-Sky Radiation Calculations
-
-The system calculates theoretical maximum solar radiation using advanced astronomical formulas:
-
-**Earth-Sun Distance Variation:**
-
-```
-solar_constant_variation = 1 + 0.033 × cos(2π × (day_of_year - 4) / 365.25)
-```
-
-- **January 4**: +3.3% (closest to sun)
-- **July 4**: -3.3% (farthest from sun)
-
-**Clear-Sky Radiation (Haurwitz 1945):**
-
-```
-clear_sky_max = zenith_max_radiation × solar_constant_variation ×
-                sin(e) × exp(0.057 × (1 - 1 / sin(e)))
-```
-
-where `e` is the solar elevation. The shape equals 1 at zenith, so `zenith_max_radiation` is the clear-sky reading with the sun overhead.
-
-### Intelligent Fallback Logic
-
-**When Astronomical Calculations Are Reliable:**
-
-- Use full astronomical calculations for all solar elevations ≥15°
-- Apply relative percentage thresholds based on theoretical clear-sky radiation
-- Provide scientifically accurate cloud cover percentages
-
-**When Astronomical Calculations Are Unreliable:**
-
-- Solar elevation <15° (very low sun angles)
-- Apply intelligent fallback logic only when needed
-- Use absolute thresholds with solar elevation context
-- Maintain accuracy during dawn, dusk, and low-sun conditions
-
-### Seasonal and Geographic Accuracy
-
-**Seasonal Radiation Variations:**
-
-- **Winter**: Same measured radiation gives higher cloud cover % (more conservative detection)
-- **Summer**: Same measured radiation gives lower cloud cover % (less conservative detection)
-- **Result**: Consistent accuracy year-round
-
-**Geographic Considerations:**
-
-- **Latitude effects**: Higher latitudes have more extreme seasonal variations
-- **Hemisphere differences**: Seasons are appropriately flipped in southern hemisphere
-- **Local calibration**: Adapts to your specific location's solar patterns
-
-### Enhanced Weather Condition Detection
-
-**Improved Accuracy Examples:**
-
-- **Early morning (low sun)**: Traditional methods often show "cloudy" even on clear days
-- **Late afternoon**: Astronomical calculations correctly identify clear vs. cloudy conditions
-- **Seasonal variations**: Winter cloud detection is more accurate with astronomical scaling
-- **Edge cases**: Better handling of transitional lighting conditions
-
-**Scientific Validation:**
-
-- Uses established astronomical formulas (Haurwitz clear-sky model)
-- Accounts for Earth's elliptical orbit and seasonal solar constant variations
-- Dims the clear-sky maximum toward the horizon with the Haurwitz (1945) model
-- Provides meteorologically accurate cloud cover percentages
-
-### Technical Implementation
-
-**Algorithm Flow:**
-
-1. Calculate theoretical clear-sky radiation using solar elevation
-2. Apply astronomical scaling factors for season and location
-3. Use relative percentage thresholds instead of fixed values
-4. Fall back to intelligent absolute thresholds only when astronomical calculations are unreliable
-5. Weight measurements: solar radiation (primary) > lux > UV index
-6. Apply hysteresis to prevent condition oscillation
-
-**Benefits:**
-
-- **Unprecedented accuracy** in cloud cover detection
-- **Scientific precision** using astronomical principles
-- **Year-round consistency** across all seasons
-- **Location awareness** adapting to your geographic position
-- **Real-time adaptation** throughout the day as sun position changes
-
-This breakthrough technology represents a significant advancement in home weather station accuracy, providing professional-grade cloud cover analysis using your existing sensor infrastructure.
-
-## Sensor Data Requirements
-
-### Required Sensors
-
-- **Outdoor Temperature**: Essential for all calculations
-- **Humidity**: Required for fog detection and dewpoint calculations
-
-### Optional but Recommended Sensors
-
-- **Rain Rate**: Precipitation intensity measurement
-- **Rain State**: Binary moisture sensor (wet/dry only)
-- **Solar Radiation**: Primary cloud cover detection
-- **Solar Lux**: Secondary daylight/cloud detection
-- **UV Index**: Clear sky confirmation
-- **Sun Sensor**: Solar elevation data for precise cloud cover calculations
-- **Wind Speed**: Storm detection and fog analysis
-- **Wind Gust**: Severe weather identification
-- **Pressure**: Atmospheric system analysis
-
-### Sensor Configuration Notes
-
-**Rain State Sensor Requirements:**
-
-- Must be binary moisture/precipitation sensor
-- Valid states: "wet", "dry" (case insensitive)
-- Invalid states: "rain", "drizzle", "precipitation"
-- Examples: Rain sensors, leaf wetness sensors, moisture detectors
-
-**Altitude Configuration:**
-
-- **Purpose**: Adjusts pressure readings to sea-level equivalent for accurate weather detection
-- **Setting to 0**: Uses raw sensor pressure readings (no altitude adjustment)
-- **Non-zero values**: Converts station pressure to sea-level equivalent using barometric formula
-- **Automatic Detection**: Uses Home Assistant's elevation setting when available
-- **Manual Configuration**: Can be set in integration options if auto-detection is incorrect
-- **Units**: Meters above sea level
-- **Default**: 0 meters (raw sensor pressure)
-- **Impact**: Ensures consistent accuracy from sea level to mountain elevations
-
-## Unit Conversions
-
-The integration automatically handles unit conversions:
-
-- **Temperature**: °F ↔ °C: `(°F - 32) × 5/9`
-- **Pressure**: inHg → hPa: `inHg × 33.8639`
-- **Wind Speed**: mph → km/h: `mph × 1.60934`
-
-## Historical Data and Trends
-
-The system maintains historical data for:
-
-- **Pressure Trends**: 3-hour and 24-hour pressure changes
-- **Wind Direction**: Circular averaging and stability analysis
-- **Temperature Patterns**: Long-term trending
-- **Storm Probability**: Based on pressure drops and wind shifts
-
-## Algorithm Accuracy
-
-This advanced algorithm provides highly accurate weather detection by:
-
-1. **Using Real Sensor Data**: No simulated or estimated values
-2. **Meteorological Principles**: Based on scientific weather analysis
-3. **Priority System**: Handles conflicting sensor readings intelligently
-4. **Fog vs Rain Logic**: Distinguishes moisture sources accurately
-5. **Pressure Analysis**: Incorporates atmospheric pressure systems
-6. **Multi-Sensor Validation**: Cross-references multiple data sources
-
-The result is weather detection that matches or exceeds professional weather stations while using your existing Home Assistant sensor infrastructure.
-
-This advanced algorithm provides highly accurate weather detection by:
-
-1. **Using Real Sensor Data**: No simulated or estimated values
-2. **Meteorological Principles**: Based on scientific weather analysis
-3. **Priority System**: Handles conflicting sensor readings intelligently
-4. **Fog vs Rain Logic**: Distinguishes moisture sources accurately
-5. **Pressure Analysis**: Incorporates atmospheric pressure systems
-6. **Multi-Sensor Validation**: Cross-references multiple data sources
-
-The result is weather detection that matches or exceeds professional weather stations while using your existing Home Assistant sensor infrastructure.
+| For | Needs |
+| --- | ----- |
+| Daytime sky | Solar radiation (or lux) and a sun sensor |
+| Night sky | The same: it carries the afternoon over |
+| Rain | Rain rate, plus rain state for light drizzle |
+| Fog | Humidity, and dewpoint if you have it |
+| Thunderstorms | A lightning sensor. Without one they are guessed |
+| Forecast | Pressure and humidity |

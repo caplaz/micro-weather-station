@@ -26,7 +26,7 @@ Pre-commit hooks enforce black, isort, and flake8 automatically.
 
 ## Architecture
 
-The integration lives entirely in `custom_components/micro_weather/`. It reads HA sensor entities, derives weather conditions and forecasts through a modular analyzer pipeline, and exposes 1 weather entity + 9 sensor entities.
+The integration lives entirely in `custom_components/micro_weather/`. It reads HA sensor entities, derives weather conditions and forecasts through a modular analyzer pipeline, and exposes one weather entity (`sensor.py` exists but its platform is not loaded).
 
 ### Data flow
 
@@ -43,7 +43,7 @@ MeteorologicalAnalyzer                      ← atmospheric stability, wind, moi
     ↓
 DailyForecastGenerator + HourlyForecastGenerator
     ↓
-MicroWeatherEntity (weather.py) + MicroWeatherSensor ×9 (sensor.py)
+MicroWeatherEntity (weather.py)
 ```
 
 The coordinator (`__init__.py` → `MicroWeatherCoordinator`) drives periodic updates (default 5 min) and calls `WeatherDetector`.
@@ -55,12 +55,12 @@ Conditions are resolved top-down; the first match wins:
 | Priority | Condition |
 |----------|-----------|
 | 0 | Lightning sensor active (Ecowitt WH57 or similar) |
-| 1 | Precipitation (rain/snow) |
-| 2 | Fog (humidity >98% + solar radiation <50 W/m²) |
-| 3 | Storm (lightning + rain, high wind) |
-| 4 | Severe weather (gales, extremes) |
-| 5 | Daytime/nighttime cloud cover (uses solar elevation) |
-| 6 | Default (cloudy) |
+| 1 | Precipitation (rain, snow, thunderstorm with rain) |
+| 2 | Fog (score from humidity, dewpoint spread, wind, solar radiation) |
+| 3 | Strong wind without precipitation (`windy`) |
+| 4 | Daytime sky from cloud cover (`windy` only if sunny) |
+| 5 | Twilight |
+| 6 | Night sky, carried over from the late afternoon |
 
 ### Key files
 
@@ -76,6 +76,7 @@ Conditions are resolved top-down; the first match wins:
 | `forecast/hourly.py` | 24h micro-evolution forecast |
 | `forecast/evolution.py` | Weather system transitions + confidence dampening |
 | `meteorological_constants.py` | Physics constants and thresholds (35KB — the source of truth for all tunable values) |
+| `history.py` | Reloads the last 48h of readings from the recorder at startup (an options change reloads the entry) |
 | `weather_utils.py` | Unit conversions (temp, pressure, wind, altitude) |
 | `config_flow.py` | HA config UI; sensor entity mapping + altitude |
 

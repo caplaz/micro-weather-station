@@ -46,6 +46,19 @@ Checked against a year of observations (2025) at four US airports.
   thunderstorm, and strong gusts without rain are `windy`, not `lightning`. With
   a lightning sensor configured, nothing is guessed at all.
 
+### Restarts and settings
+
+- **Past readings survive a restart or a settings change**: they were kept only
+  in memory, so daily lows needed about 18 hours to recover, and nights had no
+  afternoon sky to go by. The last 48 hours are now read back from the Home
+  Assistant recorder. Sensors excluded from the recorder still start empty.
+- **The update interval setting works**: the value from the settings form was
+  rejected, so updates always ran every 5 minutes. **The interval you saved
+  earlier now takes effect**, so check that it is the one you want. 5 minutes is
+  recommended.
+- **Changed settings reach the hourly forecast**: it kept using the old settings
+  and stopped receiving new readings until the next restart.
+
 ### Rain amounts
 
 - **Forecast rain is no longer up to 25 times too high on US units**: amounts are
@@ -61,6 +74,14 @@ Checked against a year of observations (2025) at four US airports.
 - **The Home Assistant 2026.10.4 test job works again**: `habluetooth` 10 broke
   the test harness, so every test failed during setup. The version is now capped
   below 10 for tests; the integration itself is not affected.
+
+### Documentation
+
+- **The guides match the integration again**: they described separate sensor
+  entities, modules and forecast methods that do not exist. The two algorithm
+  documents are rewritten from the code and state the measured accuracy, and
+  the README now explains Station Altitude and Zenith Max Radiation.
+- **The setup screens explain the current rules**, in all six languages.
 
 ### Translations
 
