@@ -620,10 +620,9 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                 CONF_SUN_SENSOR,
             ]
 
-            # Only include zenith_max_radiation in optional fields if solar radiation sensor is configured
-            if self._current_options().get(
-                CONF_SOLAR_RADIATION_SENSOR
-            ) or user_input.get(CONF_SOLAR_RADIATION_SENSOR):
+            # The zenith field is only shown once a radiation sensor is saved, so
+            # it cannot have been cleared before that
+            if current_options.get(CONF_SOLAR_RADIATION_SENSOR):
                 optional_fields.append(CONF_ZENITH_MAX_RADIATION)
 
             self._optional_entities(optional_fields, user_input)

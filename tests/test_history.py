@@ -3,6 +3,8 @@
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
+from homeassistant.components.recorder.db_schema import RecorderRuns
+from homeassistant.helpers.recorder import session_scope
 from homeassistant.helpers.sun import get_astral_location
 from homeassistant.util import dt as dt_util
 import pytest
@@ -199,3 +201,56 @@ async def test_update_interval_setting_is_used(hass, saved, minutes):
     assert coordinator.update_interval == timedelta(minutes=minutes)
     history = coordinator.trends_analyzer._sensor_history["outdoor_temp"]
     assert history.maxlen == max(192, 48 * 60 // minutes)
+
+
+@pytest.mark.parametrize("crashed", [False, True])
+async def test_nothing_is_made_up_while_home_assistant_was_off(
+    recorder_mock, hass, crashed
+):
+    """The last value before a shutdown is not repeated until the next start."""
+    now = dt_util.utcnow()
+    record(hass, TEMP, 60, timedelta(hours=30), "°F")
+    record(hass, TEMP, 90, timedelta(hours=12), "°F")
+    record(hass, TEMP, 65, timedelta(hours=1), "°F")
+    await async_wait_recording_done(hass)
+    with session_scope(hass=hass) as session:
+        started = now - timedelta(hours=1, minutes=1)
+        session.query(RecorderRuns).delete()
+        session.add(
+            RecorderRuns(
+                start=now - timedelta(hours=40),
+                # After a crash the recorder saves the next start as the end
+                end=started if crashed else now - timedelta(hours=11, minutes=30),
+                closed_incorrect=crashed,
+            )
+        )
+        session.add(RecorderRuns(start=started))
+
+    trends = (await start(hass)).trends_analyzer
+    history = trends._sensor_history["outdoor_temp"]
+    system_now = datetime.now()
+    ages = [(system_now - e["timestamp"]).total_seconds() / 3600 for e in history]
+    assert not [age for age in ages if 1.1 < age < 11.4]
+    # What was measured before and after is kept
+    assert max(ages) > 29
+    assert {60.0, 90.0, 65.0} <= {e["value"] for e in history}
+
+
+@pytest.mark.parametrize(("configured", "expected"), [(True, "rainy"), (False, None)])
+async def test_configured_lightning_sensor_stops_the_guess(hass, configured, expected):
+    """The detector passes on that a sensor is set, even without a distance."""
+    record(hass, TEMP, 68, timedelta(0), "°F")
+    options = {"solar_radiation_sensor": None, "rain_state_sensor": None}
+    for key, value, unit in (
+        ("rain_rate", 0.2, "in/h"),
+        ("pressure", 29.0, "inHg"),
+        ("wind_speed", 20, "mph"),
+        ("lightning_count", 0, None),
+        ("lightning_distance", "unknown", "mi"),
+    ):
+        if key.startswith("lightning") and not configured:
+            continue
+        options[f"{key}_sensor"] = f"sensor.{key}"
+        record(hass, f"sensor.{key}", value, timedelta(0), unit)
+    coordinator = await start(hass, **options)
+    assert coordinator.data["condition"] == (expected or "lightning-rainy")

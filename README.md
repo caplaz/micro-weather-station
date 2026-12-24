@@ -391,7 +391,7 @@ Pick any other weather entity you already have in Home Assistant, such as the Na
 - **The entity supplies the hourly and daily forecast**, as it is, without correction for your location.
 - **Daily rows** use its daily forecast. If it has none, they are built from its day/night forecast, or else from its hourly one.
 - **Missing highs, lows, humidity, wind or conditions** in a daily row are filled in from the station's own forecast for the first five days. A missing rain amount stays empty.
-- **If the entity is unavailable or has no forecast**, the local forecast is used. This is decided separately for daily and hourly, so an entity without an hourly forecast still supplies the days.
+- **If the entity is unavailable or has no forecast**, the local forecast is used. After a single failed read, the last good forecast is kept for up to 2 hours. This is decided separately for daily and hourly, so an entity without an hourly forecast still supplies the days.
 - **The number of days and hours** is what the entity offers.
 
 Two attributes of the weather entity show what is in use: `daily_forecast_source` and `hourly_forecast_source`. They contain the entity ID or `local`, and exist only when a forecast entity is set.

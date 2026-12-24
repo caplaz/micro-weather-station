@@ -42,6 +42,7 @@ from ..const import (
 from ..meteorological_constants import (
     LightningThresholds,
     PrecipitationThresholds,
+    SolarPhysicsConstants,
     TemperatureThresholds,
     WindThresholds,
 )
@@ -188,6 +189,15 @@ class WeatherConditionAnalyzer:
                 else None
             ),
             "lightning_time": sensor_data.get(KEY_LIGHTNING_TIME),
+            # A detector that has seen no strike yet may report no distance
+            "has_lightning_sensor": sensor_data.get(
+                "has_lightning_sensor",
+                lightning_count_raw is not None and lightning_distance_raw is not None,
+            ),
+            # Which of the values above were measured and are not defaults
+            "has_rain_rate": sensor_data.get(KEY_RAIN_RATE) is not None,
+            "has_humidity": sensor_data.get(KEY_HUMIDITY) is not None,
+            "has_solar_radiation": sensor_data.get(KEY_SOLAR_RADIATION) is not None,
         }
 
     def _calculate_parameters(
@@ -318,9 +328,9 @@ class WeatherConditionAnalyzer:
                     )
                     return None
 
-                # Make naive if needed for comparison
+                # Compare in system time, which times without a zone use too
                 if last_strike.tzinfo is not None:
-                    last_strike = last_strike.replace(tzinfo=None)
+                    last_strike = last_strike.astimezone().replace(tzinfo=None)
 
                 age_minutes = (datetime.now() - last_strike).total_seconds() / 60
 
@@ -436,19 +446,26 @@ class WeatherConditionAnalyzer:
         if wind_speed < self.DEW_MAX_WIND and humidity >= self.DEW_MIN_HUMIDITY:
             return True
 
-        # In bright sunshine the sensor is still drying after a shower
         elevation = sensors["solar_elevation"]
         if elevation is None or elevation < self.MIN_RELIABLE_ELEVATION:
-            return False
-        clear_sky = self.solar._calculate_clear_sky_max_radiation(elevation)
-        return sensors["solar_radiation"] >= clear_sky * self.SUNSHINE_RATIO
+            # Dew is possible, but without humidity it cannot be recognised.
+            # Trust a rate sensor that measures nothing; without one, the wet
+            # sensor is the only sign of rain there is.
+            return (
+                not sensors["has_humidity"]
+                and sensors["has_rain_rate"]
+                and wind_speed < self.DEW_MAX_WIND
+            )
 
-    @staticmethod
-    def _has_lightning_sensor(sensors: Dict[str, Any]) -> bool:
-        """Return True if a real lightning sensor is reporting."""
+        # In bright sunshine the sensor is still drying after a shower
+        sunshine = (
+            self.solar._calculate_clear_sky_max_radiation(elevation)
+            * self.SUNSHINE_RATIO
+        )
+        if sensors["has_solar_radiation"]:
+            return sensors["solar_radiation"] >= sunshine
         return (
-            sensors["lightning_count"] is not None
-            and sensors["lightning_distance"] is not None
+            sensors["solar_lux"] >= sunshine * SolarPhysicsConstants.MAX_LUX_MULTIPLIER
         )
 
     def _is_thunderstorm(
@@ -467,7 +484,7 @@ class WeatherConditionAnalyzer:
         Returns:
             True if thunderstorm conditions are detected, False otherwise
         """
-        if self._has_lightning_sensor(sensors):
+        if sensors["has_lightning_sensor"]:
             return False
 
         thresholds = params["pressure_thresholds"]

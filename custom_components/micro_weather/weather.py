@@ -134,8 +134,9 @@ class MicroWeatherEntity(CoordinatorEntity, WeatherEntity):
             from .const import CONF_ZENITH_MAX_RADIATION, DEFAULT_ZENITH_MAX_RADIATION
 
             # Get zenith max radiation from config, default to 1000.0
-            zenith_max_radiation = config_entry.options.get(
-                CONF_ZENITH_MAX_RADIATION, DEFAULT_ZENITH_MAX_RADIATION
+            zenith_max_radiation = (
+                config_entry.options.get(CONF_ZENITH_MAX_RADIATION)
+                or DEFAULT_ZENITH_MAX_RADIATION
             )
             trends_analyzer = TrendsAnalyzer()
             # Pass trends_analyzer to AtmosphericAnalyzer

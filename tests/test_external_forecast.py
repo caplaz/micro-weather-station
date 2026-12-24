@@ -288,7 +288,7 @@ async def test_provider_loads_later_and_goes_away(hass, enable_custom_integratio
 
 
 async def test_regular_update_reads_the_provider_again(
-    hass, enable_custom_integrations
+    hass, enable_custom_integrations, freezer
 ):
     """New forecasts and new errors arrive with the next update."""
     provider = Provider(daily=cold_front())
@@ -300,9 +300,14 @@ async def test_regular_update_reads_the_provider_again(
     await coordinator.async_refresh()
     assert len(await forecast(hass, "daily")) == 2
 
+    # One bad answer does not make the forecast jump, a lasting failure does
     provider.forecasts["daily"] = RuntimeError("service down")
+    freezer.tick(timedelta(minutes=119))
     await coordinator.async_refresh()
     assert coordinator.last_update_success
+    assert len(await forecast(hass, "daily")) == 2
+    freezer.tick(timedelta(minutes=2))
+    await coordinator.async_refresh()
     assert sources(hass) == LOCAL_ONLY
 
 
@@ -332,6 +337,7 @@ async def test_slow_forecast_does_not_cost_the_other(
 
     provider.forecasts[slow] = "hang"
     coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator.external_forecast = None  # Nothing to hold on to
     update = hass.async_create_task(coordinator.async_refresh())
     for _ in range(20):
         await asyncio.sleep(0)
@@ -574,6 +580,33 @@ async def test_own_entity_is_refused(hass, enable_custom_integrations):
     with pytest.raises(InvalidData):  # The picker does not offer it
         await configure(hass, entry, OWN)
     assert _validate_forecast_entity(hass, OWN) == "forecast_entity_own"
+
+
+async def test_adding_a_radiation_sensor_keeps_the_entity_online(
+    hass, enable_custom_integrations
+):
+    """The zenith field is not shown on the first visit and must not be cleared."""
+    hass.states.async_set("sensor.solar", "600", {"unit_of_measurement": "W/m²"})
+    hass.states.async_set("sun.sun", "above_horizon", {"elevation": 50.0})
+    entry = await start(hass, zenith_max_radiation=1100)
+
+    options = hass.config_entries.options
+    flow = await options.async_init(entry.entry_id)
+    flow = await options.async_configure(flow["flow_id"], {"next_step_id": "solar"})
+    await options.async_configure(
+        flow["flow_id"],
+        {"solar_radiation_sensor": "sensor.solar", "sun_sensor": "sun.sun"},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.options["zenith_max_radiation"] == 1100
+    assert hass.states.get(OWN).state not in ("unavailable", "unknown")
+
+    # Earlier versions saved an empty value, and clearing the field does too
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "zenith_max_radiation": None}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get(OWN).state not in ("unavailable", "unknown")
 
 
 async def test_entity_without_forecast_is_refused(hass, enable_custom_integrations):

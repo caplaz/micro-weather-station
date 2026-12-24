@@ -13,10 +13,29 @@
   what the entity offers. Missing lows, humidity and wind come from the
   station's own forecast. A missing rain amount stays empty.
 - **Falls back to the local forecast** when the entity is unavailable or has no
-  forecast. The new attributes `daily_forecast_source` and
+  forecast. A single failed read keeps the last good forecast for up to 2 hours. The new attributes `daily_forecast_source` and
   `hourly_forecast_source` show which one is in use.
 - The external values are shown as they are, not yet corrected for your
   location.
+
+### Fixes
+
+- **Adding a solar radiation sensor no longer takes the weather entity
+  offline**: Configure saved an empty Zenith Max Radiation, and every daytime
+  update then failed. Stations already in this state recover with this update.
+- **Lightning times with a timezone are read correctly**: Home Assistant reports
+  UTC, but it was compared with local time. West of UTC a strike kept showing for
+  hours, east of UTC new strikes were ignored.
+- **A lightning sensor that has seen no strike yet stops the guessing too**: it
+  reports no distance, so thunderstorms were still guessed from wind and
+  pressure.
+- **A drying rain sensor no longer shows rain in sunshine** on stations that
+  measure light only in lux.
+- **Dew no longer shows as rain without a humidity sensor**, if your rain rate
+  sensor measures nothing. Without a rate sensor, a wet sensor still counts as
+  rain.
+- **No made-up history while Home Assistant was off**: the last value before the
+  shutdown was repeated until the next start.
 
 ## 4.7.0 (2026-12-24)
 

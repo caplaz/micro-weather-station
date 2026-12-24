@@ -5,7 +5,7 @@ settings change would otherwise leave the forecast without last night's low and
 the night sky without the afternoon it is based on.
 """
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from datetime import datetime, timedelta
 import logging
 import math
@@ -110,11 +110,15 @@ def _restore_history(
         for key, entity_id in entities.items()
     }
 
+    offline = _offline_periods(hass, timelines)
+
     location, elevation = get_astral_location(hass)
     step = timedelta(minutes=update_interval)
     for steps_ago in range(window // step, 0, -1):
         age = steps_ago * step
         moment = now_utc - age
+        if any(start < moment.timestamp() < end for start, end in offline):
+            continue
         reading = _reading_at(timelines, moment.timestamp())
         if not reading:
             continue
@@ -122,6 +126,39 @@ def _restore_history(
         if detector.sensors.get(KEY_SUN):
             reading["solar_elevation"] = location.solar_elevation(moment, elevation)
         detector.restore_reading(reading, now_local - age)
+
+
+def _offline_periods(
+    hass: HomeAssistant,
+    timelines: dict[str, tuple[list[float], list[dict[str, Any] | None]]],
+) -> list[tuple[float, float]]:
+    """Return when Home Assistant was not running, as timestamps.
+
+    The last value before a shutdown says nothing about the hours after it.
+    """
+    from homeassistant.components.recorder.db_schema import RecorderRuns
+    from homeassistant.components.recorder.models import process_timestamp
+    from homeassistant.helpers.recorder import session_scope
+
+    with session_scope(hass=hass, read_only=True) as session:
+        runs = [
+            (
+                process_timestamp(run.start).timestamp(),
+                process_timestamp(run.end).timestamp() if run.end else None,
+                run.closed_incorrect,
+            )
+            for run in session.query(RecorderRuns).order_by(RecorderRuns.start)
+        ]
+
+    recorded = sorted(moment for times, _ in timelines.values() for moment in times)
+    periods = []
+    for (_, end, crashed), (next_start, _, _) in zip(runs, runs[1:]):
+        if crashed or end is None:
+            # The end was not saved, so take the last value before the next start
+            index = bisect_left(recorded, next_start) - 1
+            end = recorded[index] if index >= 0 else next_start
+        periods.append((end, next_start))
+    return periods
 
 
 def _timeline(
@@ -157,7 +194,7 @@ def _reading_at(
     """Return what every sensor was showing at a moment.
 
     A value holds until the next one, because steady sensors are recorded only
-    when they change.
+    when they change. Times when Home Assistant was off are left out before.
     """
     reading: dict[str, Any] = {}
     for times, values in timelines.values():

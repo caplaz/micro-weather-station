@@ -1,7 +1,8 @@
 """Test the core weather condition analysis functionality."""
 
 from collections import deque
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+import time
 
 from homeassistant.components.weather import (
     ATTR_CONDITION_CLEAR_NIGHT,
@@ -854,3 +855,59 @@ class TestWetSensorAndStorms:
             self._condition(core, **storm, lightning_count=0, lightning_distance=10.0)
             == ATTR_CONDITION_RAINY
         )
+
+    def test_detector_without_a_distance_still_stops_the_guess(self, core):
+        """A detector that has seen no strike yet reports no distance."""
+        storm = {"pressure": 29.3, "wind_speed": 25.0, "rain_rate": 0.15}
+        assert self._condition(core, **storm) == ATTR_CONDITION_LIGHTNING_RAINY
+        assert (
+            self._condition(core, **storm, lightning_count=0, has_lightning_sensor=True)
+            == ATTR_CONDITION_RAINY
+        )
+
+    @pytest.mark.parametrize("zone", ["America/Los_Angeles", "UTC", "Asia/Tokyo"])
+    @pytest.mark.parametrize(
+        ("minutes", "recent"), [(2, True), (45, False), (7 * 60, False)]
+    )
+    def test_strike_time_with_a_timezone(
+        self, core, monkeypatch, zone, minutes, recent
+    ):
+        """Home Assistant reports UTC, whatever the system timezone is."""
+        monkeypatch.setenv("TZ", zone)
+        time.tzset()
+        try:
+            strike = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+            condition = self._condition(
+                core,
+                lightning_count=1,
+                lightning_distance=3.0,
+                lightning_time=strike.isoformat(),
+            )
+        finally:
+            monkeypatch.undo()
+            time.tzset()
+        assert (condition == ATTR_CONDITION_LIGHTNING) is recent
+
+    def test_drying_sensor_with_only_a_lux_sensor(self, core):
+        """Bright light means the shower is over, in lux as well as in W/m²."""
+        light = {"rain_state": "wet", "solar_radiation": None}
+        assert self._condition(core, **light, solar_lux=90000.0) != ATTR_CONDITION_RAINY
+        assert self._condition(core, **light, solar_lux=8000.0) == ATTR_CONDITION_RAINY
+
+    @pytest.mark.parametrize(
+        ("readings", "rain"),
+        [
+            # Dew cannot be ruled out and the rate sensor measures nothing
+            ({"wind_speed": 0.0}, False),
+            ({"wind_speed": None}, False),
+            ({"wind_speed": 6.0}, True),  # no dew in wind
+            ({"wind_speed": 0.0, "solar_elevation": 40.0}, True),  # nor by day
+            ({"wind_speed": 0.0, "rain_rate": None}, True),  # only sign of rain
+            ({"wind_speed": 0.0, "rain_rate": 0.05}, True),  # measured
+        ],
+    )
+    def test_wet_night_without_a_humidity_sensor(self, core, readings, rain):
+        """A missing humidity sensor is not a reading of 50%."""
+        night = {"solar_elevation": -30.0, "humidity": None, "rain_state": "wet"}
+        condition = self._condition(core, **{**night, **readings})
+        assert (condition == ATTR_CONDITION_RAINY) is rain

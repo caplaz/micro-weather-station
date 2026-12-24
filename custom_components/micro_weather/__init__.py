@@ -268,7 +268,9 @@ class MicroWeatherCoordinator(DataUpdateCoordinator):
             return
         async with self._external_lock:
             previous = self.external_forecast
-            self.external_forecast = await async_fetch(self.hass, self.forecast_entity)
+            self.external_forecast = await async_fetch(
+                self.hass, self.forecast_entity, previous
+            )
             if previous is None and self.external_forecast is not None:
                 _LOGGER.info("Using the forecast from %s", self.forecast_entity)
             elif previous is not None and self.external_forecast is None:
